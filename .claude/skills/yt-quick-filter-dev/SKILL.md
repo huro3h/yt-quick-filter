@@ -114,6 +114,9 @@ Single `chrome.storage.local` key `ytQuickFilterData`:
 
 Title filters support `/pattern/flags` regex syntax, else
 fall back to a plain case-insensitive substring match (`FilterStore.buildTitleRegex`).
+Case-insensitive is the default in **both** forms: the substring branch always
+compiles with `i`, and an explicit `/…/` gets `i` appended if the user didn't
+write it (so letter case never matters unless we later expose an opt-out).
 
 A filter of kind `k` is only actually active when all three layers agree:
 `data.enabled && data.categoryEnabled[k] && filter.enabled` (enforced in

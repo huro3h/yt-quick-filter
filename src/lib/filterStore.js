@@ -138,12 +138,16 @@
 
   // Parse a title filter value into a RegExp.
   // Supports raw `/pattern/flags` syntax (like BlockTube) or falls back to a
-  // plain case-insensitive substring/word match.
+  // plain case-insensitive substring/word match. Case-insensitive is the
+  // default in both forms: if an explicit `/…/` has no `i` flag, we add it
+  // (so title matching never depends on letter case unless a user opts out —
+  // which isn't currently exposed).
   function buildTitleRegex(value) {
     const explicit = /^\/(.*)\/([a-z]*)$/.exec(value);
     if (explicit) {
       try {
-        return new RegExp(explicit[1], explicit[2]);
+        const flags = explicit[2].includes('i') ? explicit[2] : explicit[2] + 'i';
+        return new RegExp(explicit[1], flags);
       } catch (e) {
         return null;
       }
