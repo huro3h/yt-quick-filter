@@ -83,9 +83,11 @@ body {
   min-height: 0;
 }
 
-.column-filter-list {
+/* .filter-list の overflow:hidden(角丸クリップ)が後方にあり同詳細度で勝つため、
+   縦スクロールだけ ul を付けて詳細度で勝たせる。横クリップは .filter-list 側に残す。 */
+ul.column-filter-list {
   overflow-y: auto;
-  max-height: 420px;
+  max-height: 650px;
 }
 
 @media (max-width: 860px) {
