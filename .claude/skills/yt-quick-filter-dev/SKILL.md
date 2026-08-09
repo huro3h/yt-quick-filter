@@ -218,6 +218,16 @@ language (gray circle+slash) is reused inline for the per-card block button
 - `addFilter(kind, value, meta)` de-dupes by `kind` + lowercased `value`; a
   re-add just re-enables the existing entry and refreshes `meta.handle`/`meta.name`
   if newly provided.
+- Title filters are editable in place on the options page: each title row has
+  an ✎ button that swaps the row for an inline `<input>` (`makeEditRow` in
+  `options.js`) — Enter / 保存 confirms, Esc / キャンセル reverts. Confirming
+  calls `FilterStore.updateFilterValue(id, newValue)` (rewrites only `value`)
+  then re-renders, which discards the temporary editing row. Empty / no-op /
+  duplicate (same `kind` + lowercased `value`) checks live in the options UI,
+  not in `updateFilterValue`. **Channel filters deliberately have no edit
+  affordance** — their `value` is a UC id paired with a resolved
+  `handle`/`name`, and hand-editing the raw id would desync that triple
+  (re-add via the form, which re-resolves, instead).
 
 ## Repo hygiene: no real examples in comments/docs
 
@@ -263,8 +273,6 @@ far).
 
 ## Ideas for next time
 
-- Let the options page edit an existing filter's value/handle instead of
-  delete-and-re-add only.
 - Cache resolved handle↔id lookups (a separate storage key) so re-blocking a
   channel encountered again elsewhere doesn't refetch.
 - Title filter management could use the same "block button" pattern (a

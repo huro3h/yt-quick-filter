@@ -97,6 +97,20 @@
     return data;
   }
 
+  // Rewrite an existing filter's `value` in place. Intended for title filters
+  // (the options page only exposes an edit affordance for those) — channelId
+  // filters carry an id/handle/name triple that must stay consistent, so they
+  // aren't edited this way. Empty/duplicate/no-op checks are left to the UI.
+  async function updateFilterValue(id, newValue) {
+    const trimmed = newValue.trim();
+    if (!trimmed) return getData();
+    const data = await getData();
+    const filter = data.filters.find((f) => f.id === id);
+    if (filter) filter.value = trimmed;
+    await setData(data);
+    return data;
+  }
+
   async function setFilterEnabled(id, enabled) {
     const data = await getData();
     const filter = data.filters.find((f) => f.id === id);
@@ -222,6 +236,7 @@
     setData,
     addFilter,
     removeFilter,
+    updateFilterValue,
     setFilterEnabled,
     setGlobalEnabled,
     setCategoryEnabled,

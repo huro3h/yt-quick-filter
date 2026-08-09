@@ -8,6 +8,7 @@
     setGlobalEnabled,
     setFilterEnabled,
     removeFilter,
+    updateFilterValue,
     addFilter,
     resolveChannelMetaFromHandle,
     resolveChannelMetaFromId,
@@ -83,6 +84,19 @@
     }
     li.appendChild(value);
 
+    // Title filters can be edited in place (channel filters can't — see
+    // updateFilterValue's note about the id/handle/name triple).
+    if (filter.kind === KIND.TITLE) {
+      const editBtn = document.createElement('button');
+      editBtn.className = 'edit-btn';
+      editBtn.textContent = '✎';
+      editBtn.title = '編集';
+      editBtn.addEventListener('click', () => {
+        li.replaceWith(makeEditRow(filter));
+      });
+      li.appendChild(editBtn);
+    }
+
     const removeBtn = document.createElement('button');
     removeBtn.className = 'remove-btn';
     removeBtn.textContent = '×';
@@ -94,6 +108,65 @@
     });
     li.appendChild(removeBtn);
 
+    return li;
+  }
+
+  // Inline editor swapped in for a title row when its ✎ is clicked. Confirming
+  // re-renders the whole list, so the temporary editing row is discarded; the
+  // same happens on cancel/Esc or if a concurrent render() fires.
+  function makeEditRow(filter) {
+    const li = document.createElement('li');
+    li.className = 'filter-row editing';
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'edit-input';
+    input.value = filter.value;
+
+    const save = async () => {
+      const newValue = input.value.trim();
+      if (!newValue || newValue === filter.value) {
+        render();
+        return;
+      }
+      const dup = currentData.filters.find(
+        (f) => f.id !== filter.id && f.kind === filter.kind && f.value.toLowerCase() === newValue.toLowerCase()
+      );
+      if (dup) {
+        showToast('同じキーワードが既に登録されています');
+        input.focus();
+        return;
+      }
+      currentData = await updateFilterValue(filter.id, newValue);
+      render();
+      showToast('更新しました');
+    };
+
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        save();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        render();
+      }
+    });
+
+    const saveBtn = document.createElement('button');
+    saveBtn.className = 'edit-save-btn';
+    saveBtn.textContent = '保存';
+    saveBtn.addEventListener('click', save);
+
+    const cancelBtn = document.createElement('button');
+    cancelBtn.className = 'edit-cancel-btn';
+    cancelBtn.textContent = 'キャンセル';
+    cancelBtn.addEventListener('click', () => render());
+
+    li.append(input, saveBtn, cancelBtn);
+    requestAnimationFrame(() => {
+      input.focus();
+      input.select();
+    });
     return li;
   }
 

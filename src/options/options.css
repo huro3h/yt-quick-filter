@@ -286,6 +286,56 @@ button:hover {
   background: var(--row-hover);
 }
 
+.edit-btn {
+  flex: 0 0 auto;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.edit-btn:hover {
+  color: var(--fg);
+  background: var(--row-hover);
+}
+
+.filter-row.editing {
+  gap: 8px;
+}
+
+.edit-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 13px;
+}
+
+.edit-save-btn,
+.edit-cancel-btn {
+  flex: 0 0 auto;
+  font-size: 12px;
+  padding: 5px 10px;
+}
+
+.edit-save-btn {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.edit-save-btn:hover {
+  opacity: 0.9;
+}
+
 .empty-hint {
   padding: 12px;
   color: var(--muted);
