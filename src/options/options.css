@@ -7,6 +7,7 @@
   --row-hover: #f2f2f2;
   --accent: #e62117;
   --accent-off: #c6c6c6;
+  --success: #1e8e3e;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -19,6 +20,7 @@
     --row-hover: #272727;
     --accent: #ff4d42;
     --accent-off: #4d4d4d;
+    --success: #46c96a;
   }
 }
 
@@ -346,14 +348,18 @@ button:hover {
 .toast {
   position: fixed;
   left: 50%;
-  bottom: 32px;
-  transform: translateX(-50%) translateY(8px);
-  background: #212121;
-  color: #fff;
+  top: 24px;
+  transform: translateX(-50%) translateY(-8px);
+  /* 種別ごとの主色(--toast-accent)を薄めた淡い背景 + 主色1pxのフチ。
+     既定(進行中など)はミュート色。 */
+  --toast-accent: var(--muted);
+  background: color-mix(in srgb, var(--toast-accent) 14%, var(--bg));
+  color: var(--fg);
   padding: 10px 18px;
+  border: 1px solid var(--toast-accent);
   border-radius: 8px;
   font-size: 13px;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
   z-index: 999999;
   opacity: 0;
   transition: opacity 0.15s ease, transform 0.15s ease;
@@ -363,6 +369,18 @@ button:hover {
 .toast.toast-visible {
   opacity: 1;
   transform: translateX(-50%) translateY(0);
+}
+
+/* 正常終了(削除・更新・追加・入出力)は緑、バリデーション/エラーは赤。
+   背景は主色を薄めた淡色、フチと文字は主色そのもの。 */
+.toast.toast-success {
+  --toast-accent: var(--success);
+  color: var(--success);
+}
+
+.toast.toast-error {
+  --toast-accent: var(--accent);
+  color: var(--accent);
 }
 
 /* Toggle switch (shared with popup) */

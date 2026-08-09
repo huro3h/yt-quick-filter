@@ -105,6 +105,7 @@
       await removeFilter(filter.id);
       currentData.filters = currentData.filters.filter((f) => f.id !== filter.id);
       render();
+      showToast('削除しました');
     });
     li.appendChild(removeBtn);
 
@@ -133,7 +134,7 @@
         (f) => f.id !== filter.id && f.kind === filter.kind && f.value.toLowerCase() === newValue.toLowerCase()
       );
       if (dup) {
-        showToast('同じキーワードが既に登録されています');
+        showToast('同じキーワードが既に登録されています', 'error');
         input.focus();
         return;
       }
@@ -198,8 +199,12 @@
 
   let toastTimer = null;
 
-  function showToast(text, autoHide = true) {
+  // type: 'success'(緑) / 'error'(赤) / 'neutral'(進行中などの中立=既定の暗色)
+  function showToast(text, type = 'success', autoHide = true) {
     toast.textContent = text;
+    toast.classList.remove('toast-success', 'toast-error');
+    if (type === 'success') toast.classList.add('toast-success');
+    else if (type === 'error') toast.classList.add('toast-error');
     requestAnimationFrame(() => toast.classList.add('toast-visible'));
     clearTimeout(toastTimer);
     if (!autoHide) return;
@@ -249,14 +254,14 @@
 
     const parsed = classifyChannelInput(raw);
     if (!parsed) {
-      showToast('チャンネルID・@ハンドル・チャンネルURLのいずれかで入力してください');
+      showToast('チャンネルID・@ハンドル・チャンネルURLのいずれかで入力してください', 'error');
       return;
     }
 
     const submitBtn = channelForm.querySelector('button[type="submit"]');
     channelValue.disabled = true;
     submitBtn.disabled = true;
-    showToast('チャンネル情報を解決中...', false);
+    showToast('チャンネル情報を解決中...', 'neutral', false);
 
     let id;
     let handle;
@@ -278,7 +283,7 @@
     submitBtn.disabled = false;
 
     if (!id) {
-      showToast('チャンネルIDを取得できませんでした');
+      showToast('チャンネルIDを取得できませんでした', 'error');
       return;
     }
 
@@ -325,7 +330,7 @@
         render();
         showToast('インポートしました');
       } catch (err) {
-        showToast('無効なバックアップファイルです');
+        showToast('無効なバックアップファイルです', 'error');
       }
       importFile.value = '';
     };
