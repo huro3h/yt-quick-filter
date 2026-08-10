@@ -305,6 +305,27 @@ it before committing.
   listing. See "Badge feedback" above for the actual fix
   (`chrome.runtime.getURL`).
 
+## Versioning & release notes
+
+Follows the same convention as the sibling `yt-live-helper` extension:
+[Keep a Changelog](https://keepachangelog.com/ja/1.1.0/) (Japanese) +
+[SemVer](https://semver.org/lang/ja/). `CHANGELOG.md` is the user-facing
+release note. Everything up to and including the whitelist feature was cut as
+**1.0.0** (the repo had no meaningful versions before — `manifest.json` was
+`0.1.0`), so 1.0.0 reads as a single "初回リリース" entry rather than a
+per-commit history.
+
+Going forward, per **user-facing** change: add a bullet under `## [Unreleased]`
+in the right `### Added/Changed/Removed/Fixed` bucket (write it as a release
+note — what the user gets — not a commit summary; internal-only refactors don't
+belong here). On release, promote `[Unreleased]` to `## [x.y.z] - YYYY-MM-DD`,
+bump `manifest.json` `"version"` to the same number, commit, then
+`git tag x.y.z`. Pick the bump by impact: new feature → minor, fix-only →
+patch, a removal/redesign that changes existing behavior → major (mirrors how
+yt-live-helper went to 2.0.0 on its single-purpose redesign). There are no
+`[x.y.z]: <url>` compare-link definitions at the bottom — yt-live-helper
+doesn't use them either.
+
 ## Testing
 
 No automated test harness. Manual verification only:
