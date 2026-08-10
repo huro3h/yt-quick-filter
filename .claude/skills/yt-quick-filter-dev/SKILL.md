@@ -109,8 +109,47 @@ Single `chrome.storage.local` key `ytQuickFilterData`:
       name: "Some Channel",    // channelId only, optional — display label only, not used for matching
     },
   ],
+  whitelist: [               // channels exempt from ALL filtering (see below)
+    {
+      id: "def456",          // generated
+      value: "UCxxxxxxxxxxxxxxxxxxxxxx",  // canonical UC id
+      enabled: true,
+      createdAt: 1234567890,
+      handle: "@somechannel",  // optional, resolved like a channelId filter's
+      name: "Some Channel",    // optional, display label
+    },
+  ],
 }
 ```
+
+### Whitelist (exempt channels)
+
+`whitelist` is a separate top-level array, **not** a filter `kind`: `filters`
+hide cards, the whitelist protects them. An entry has the same
+`value`/`handle`/`name` triple as a channelId filter (channel-only, no `kind`),
+resolved through the same `resolveChannelMetaFrom*` machinery. It lives in its
+own array deliberately so it isn't swept up by the channel category toggle or
+the toolbar badge logic. CRUD: `FilterStore.addWhitelist` / `removeWhitelist` /
+`setWhitelistEnabled` (mirror the filter equivalents; add de-dupes by lowercased
+`value`). `compileMatchers` emits `whitelistIds` + `whitelistHandles` Sets
+(only for `enabled` entries, and only when the global switch is on — same early
+return as filters). `content.js` `isChannelWhitelisted(href)` mirrors
+`isChannelBlocked` (dual id/handle match) and is checked **first** in both
+`evaluateVideoCard` and `evaluateChannelCard`: a whitelisted channel short-circuits
+to "not hidden" before any title/channel filter runs, so whitelist always wins
+over a conflicting block. A channel filter and a whitelist entry for the **same** channel are mutually
+exclusive (last write wins), enforced in the store so every add path is
+consistent: `addFilter(channelId, …)` evicts any whitelist entry with the same
+lowercased `value`, and `addWhitelist(…)` evicts any channelId filter with the
+same value (title adds never touch the whitelist). Callers detect the move by
+checking their prior-state snapshot *before* the add and swap the toast
+accordingly ("チャンネルのフィルターから削除してホワイトリストに登録しました" and
+its inverse; the content-script block button uses the in-memory `matchers`
+whitelist Sets for the same check). Managed only on the options page (a
+full-width card below the title/channel columns) — not exposed in the popup or
+as a per-card quick button (possible follow-ups). Old backups/imports without a `whitelist`
+key are backfilled to `[]` by `getData`, and every read of `data.whitelist` is
+`|| []`-guarded for the pre-backfill newValue that arrives via `storage.onChanged`.
 
 Title filters support `/pattern/flags` regex syntax, else
 fall back to a plain case-insensitive substring match (`FilterStore.buildTitleRegex`).

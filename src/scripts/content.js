@@ -50,7 +50,14 @@
   const BLOCK_ICON_SVG =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"></circle><line x1="5.8" y1="18.2" x2="18.2" y2="5.8"></line></svg>';
 
-  let matchers = { enabled: false, channelIds: new Set(), channelHandles: new Set(), titles: [] };
+  let matchers = {
+    enabled: false,
+    channelIds: new Set(),
+    channelHandles: new Set(),
+    titles: [],
+    whitelistIds: new Set(),
+    whitelistHandles: new Set(),
+  };
 
   function textOf(el) {
     if (!el) return '';
@@ -108,27 +115,40 @@
     return false;
   }
 
+  // Whitelisted channels are exempt from all filtering — checked before any
+  // title/channel match so their cards are never hidden.
+  function isChannelWhitelisted(href) {
+    const id = extractChannelId(href);
+    if (id && matchers.whitelistIds.has(id)) return true;
+
+    const handle = extractChannelHandle(href);
+    if (handle && matchers.whitelistHandles.has(handle)) return true;
+
+    return false;
+  }
+
   function isTitleBlocked(title) {
     if (!title) return false;
     return matchers.titles.some((re) => re.test(title));
   }
 
   function evaluateVideoCard(el) {
+    const channelLink = findChannelLink(el);
+    const href = channelLink ? channelLink.getAttribute('href') || '' : '';
+    if (href && isChannelWhitelisted(href)) return false;
+
     const titleEl = firstMatch(el, TITLE_SELECTORS);
     const title = textOf(titleEl);
     if (isTitleBlocked(title)) return true;
 
-    const channelLink = findChannelLink(el);
-    if (channelLink) {
-      const href = channelLink.getAttribute('href') || '';
-      if (isChannelBlocked(href)) return true;
-    }
+    if (href && isChannelBlocked(href)) return true;
     return false;
   }
 
   function evaluateChannelCard(el) {
     const link = el.querySelector('a[href^="/channel/"], a[href^="/@"]');
     const href = link ? link.getAttribute('href') || '' : '';
+    if (isChannelWhitelisted(href)) return false;
     return isChannelBlocked(href);
   }
 
@@ -170,8 +190,11 @@
       return;
     }
 
+    // Channel filters and the whitelist are mutually exclusive: if this channel
+    // was whitelisted, addFilter evicts it — reflect that in the toast.
+    const wasWhitelisted = matchers.whitelistIds.has(id) || (handle && matchers.whitelistHandles.has(handle));
     await FilterStore.addFilter(FilterStore.KIND.CHANNEL_ID, id, { handle, name });
-    showToast('チャンネルをブロックしました');
+    showToast(wasWhitelisted ? 'ホワイトリストから削除してブロックしました' : 'チャンネルをブロックしました');
     scanAll();
   }
 

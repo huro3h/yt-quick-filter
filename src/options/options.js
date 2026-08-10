@@ -10,6 +10,9 @@
     removeFilter,
     updateFilterValue,
     addFilter,
+    addWhitelist,
+    removeWhitelist,
+    setWhitelistEnabled,
     resolveChannelMetaFromHandle,
     resolveChannelMetaFromId,
   } = FilterStore;
@@ -27,6 +30,10 @@
   const channelValue = $('channel-value');
   const titleForm = $('title-form');
   const titleValue = $('title-value');
+  const whitelistList = $('whitelist-list');
+  const whitelistCount = $('whitelist-count');
+  const whitelistForm = $('whitelist-form');
+  const whitelistValue = $('whitelist-value');
   const exportBtn = $('export-btn');
   const importBtn = $('import-btn');
   const importFile = $('import-file');
@@ -39,6 +46,26 @@
     if (!currentQuery) return true;
     const haystack = [filter.value, filter.name, filter.handle].filter(Boolean).join(' ').toLowerCase();
     return haystack.includes(currentQuery);
+  }
+
+  // Render a channel entry's label into `container` as "Name (UC...)" when a
+  // name/handle is known, else the raw id. Shared by channel filters and
+  // whitelist rows (both carry the same value/name/handle triple).
+  function fillChannelLabel(container, entry) {
+    container.title = [entry.name, entry.handle, entry.value].filter(Boolean).join(' · ');
+    const label = entry.name || entry.handle;
+    if (label) {
+      const nameSpan = document.createElement('span');
+      nameSpan.textContent = label;
+      container.appendChild(nameSpan);
+
+      const idSpan = document.createElement('span');
+      idSpan.className = 'value-id';
+      idSpan.textContent = ` (${entry.value})`;
+      container.appendChild(idSpan);
+    } else {
+      container.textContent = entry.value;
+    }
   }
 
   function makeRow(filter) {
@@ -63,21 +90,7 @@
     const value = document.createElement('span');
     value.className = 'value';
     if (filter.kind === KIND.CHANNEL_ID) {
-      value.title = [filter.name, filter.handle, filter.value].filter(Boolean).join(' · ');
-
-      const label = filter.name || filter.handle;
-      if (label) {
-        const nameSpan = document.createElement('span');
-        nameSpan.textContent = label;
-        value.appendChild(nameSpan);
-
-        const idSpan = document.createElement('span');
-        idSpan.className = 'value-id';
-        idSpan.textContent = ` (${filter.value})`;
-        value.appendChild(idSpan);
-      } else {
-        value.textContent = filter.value;
-      }
+      fillChannelLabel(value, filter);
     } else {
       value.textContent = filter.value;
       value.title = filter.value;
@@ -171,17 +184,70 @@
     return li;
   }
 
+  // Whitelist rows are channel entries with an on/off toggle and remove button.
+  // No inline edit (like channel filters, the value/handle/name triple must
+  // stay consistent — re-add via the form to re-resolve).
+  function makeWhitelistRow(entry) {
+    const li = document.createElement('li');
+    li.className = 'filter-row' + (entry.enabled ? '' : ' disabled');
+
+    const label = document.createElement('label');
+    label.className = 'switch small';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = entry.enabled;
+    input.addEventListener('change', async () => {
+      await setWhitelistEnabled(entry.id, input.checked);
+      entry.enabled = input.checked;
+      li.classList.toggle('disabled', !input.checked);
+    });
+    const slider = document.createElement('span');
+    slider.className = 'slider';
+    label.append(input, slider);
+    li.appendChild(label);
+
+    const value = document.createElement('span');
+    value.className = 'value';
+    fillChannelLabel(value, entry);
+    li.appendChild(value);
+
+    const removeBtn = document.createElement('button');
+    removeBtn.className = 'remove-btn';
+    removeBtn.textContent = '×';
+    removeBtn.title = '削除';
+    removeBtn.addEventListener('click', async () => {
+      await removeWhitelist(entry.id);
+      currentData.whitelist = (currentData.whitelist || []).filter((w) => w.id !== entry.id);
+      render();
+      showToast('削除しました');
+    });
+    li.appendChild(removeBtn);
+
+    return li;
+  }
+
   function render() {
     if (!currentData) return;
 
     const channelFilters = currentData.filters.filter((f) => f.kind === KIND.CHANNEL_ID && matchesQuery(f));
     const titleFilters = currentData.filters.filter((f) => f.kind === KIND.TITLE && matchesQuery(f));
 
+    const whitelistEntries = (currentData.whitelist || []).filter(matchesQuery);
+
     channelList.replaceChildren(...channelFilters.map(makeRow));
     titleList.replaceChildren(...titleFilters.map(makeRow));
+    whitelistList.replaceChildren(...whitelistEntries.map(makeWhitelistRow));
 
     channelCount.textContent = String(channelFilters.length);
     titleCount.textContent = String(titleFilters.length);
+    whitelistCount.textContent = String(whitelistEntries.length);
+
+    if (!whitelistEntries.length) {
+      const p = document.createElement('li');
+      p.className = 'empty-hint';
+      p.textContent = '該当するホワイトリストはありません';
+      whitelistList.appendChild(p);
+    }
 
     if (!channelFilters.length) {
       const p = document.createElement('li');
@@ -247,19 +313,19 @@
     render();
   });
 
-  channelForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const raw = channelValue.value.trim();
-    if (!raw) return;
-
+  // Parse + resolve a channel from raw form input, disabling the given form's
+  // input/submit while the (network) resolution runs. Shared by the channel
+  // filter form and the whitelist form. Returns { id, handle, name } or null
+  // (a toast is shown for the failure).
+  async function resolveChannelFromForm(raw, input, form) {
     const parsed = classifyChannelInput(raw);
     if (!parsed) {
       showToast('チャンネルID・@ハンドル・チャンネルURLのいずれかで入力してください', 'error');
-      return;
+      return null;
     }
 
-    const submitBtn = channelForm.querySelector('button[type="submit"]');
-    channelValue.disabled = true;
+    const submitBtn = form.querySelector('button[type="submit"]');
+    input.disabled = true;
     submitBtn.disabled = true;
     showToast('チャンネル情報を解決中...', 'neutral', false);
 
@@ -279,18 +345,59 @@
       name = meta.name;
     }
 
-    channelValue.disabled = false;
+    input.disabled = false;
     submitBtn.disabled = false;
 
     if (!id) {
       showToast('チャンネルIDを取得できませんでした', 'error');
-      return;
+      return null;
     }
 
+    return { id, handle, name };
+  }
+
+  channelForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const raw = channelValue.value.trim();
+    if (!raw) return;
+
+    const resolved = await resolveChannelFromForm(raw, channelValue, channelForm);
+    if (!resolved) return;
+
+    const { id, handle, name } = resolved;
+    const movedFromWhitelist = (currentData.whitelist || []).some(
+      (w) => w.value.toLowerCase() === id.toLowerCase()
+    );
     currentData = await addFilter(KIND.CHANNEL_ID, id, { handle, name });
     channelValue.value = '';
     render();
-    showToast(`追加しました (${name || handle || id})`);
+    showToast(
+      movedFromWhitelist
+        ? 'ホワイトリストから削除してチャンネルのフィルターに登録しました'
+        : `追加しました (${name || handle || id})`
+    );
+  });
+
+  whitelistForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const raw = whitelistValue.value.trim();
+    if (!raw) return;
+
+    const resolved = await resolveChannelFromForm(raw, whitelistValue, whitelistForm);
+    if (!resolved) return;
+
+    const { id, handle, name } = resolved;
+    const movedFromFilter = (currentData.filters || []).some(
+      (f) => f.kind === KIND.CHANNEL_ID && f.value.toLowerCase() === id.toLowerCase()
+    );
+    currentData = await addWhitelist(id, { handle, name });
+    whitelistValue.value = '';
+    render();
+    showToast(
+      movedFromFilter
+        ? 'チャンネルのフィルターから削除してホワイトリストに登録しました'
+        : `ホワイトリストに追加しました (${name || handle || id})`
+    );
   });
 
   titleForm.addEventListener('submit', async (e) => {

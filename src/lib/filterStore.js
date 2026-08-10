@@ -22,6 +22,12 @@
       enabled: true,
       categoryEnabled: defaultCategoryEnabled(),
       filters: [],
+      // Channels exempt from all filtering: a card whose channel is whitelisted
+      // is never hidden, even if a title/channel filter would otherwise match.
+      // Same {id/handle/name} shape as a channelId filter (no `kind`, it's
+      // channel-only), but kept in its own array so it isn't swept up by the
+      // channel category toggle or the badge logic.
+      whitelist: [],
     };
   }
 
@@ -39,6 +45,9 @@
         }
         if (!data.categoryEnabled) {
           data.categoryEnabled = defaultCategoryEnabled();
+        }
+        if (!Array.isArray(data.whitelist)) {
+          data.whitelist = [];
         }
         resolve(data);
       });
@@ -61,6 +70,17 @@
     if (!trimmed) return getData();
 
     const data = await getData();
+
+    // A channel filter and a whitelist entry for the same channel are mutually
+    // exclusive (last write wins): registering a channel as a filter evicts it
+    // from the whitelist. Matched on the resolved UC id (`value`), which every
+    // add path stores for both sides.
+    if (kind === KIND.CHANNEL_ID) {
+      data.whitelist = data.whitelist.filter(
+        (w) => w.value.toLowerCase() !== trimmed.toLowerCase()
+      );
+    }
+
     const existing = data.filters.find(
       (f) => f.kind === kind && f.value.toLowerCase() === trimmed.toLowerCase()
     );
@@ -132,6 +152,60 @@
   async function setCategoryEnabled(kind, enabled) {
     const data = await getData();
     data.categoryEnabled[kind] = enabled;
+    await setData(data);
+    return data;
+  }
+
+  // ---- Whitelist (channels exempt from filtering) ----
+  // Mirrors add/remove/setEnabled for `filters`, but operates on the separate
+  // `whitelist` array and is channel-only (`value` is a UC id, with an optional
+  // `handle`/`name` resolved the same way channelId filters are).
+
+  async function addWhitelist(value, meta = {}) {
+    const trimmed = value.trim();
+    if (!trimmed) return getData();
+
+    const data = await getData();
+
+    // Mutually exclusive with channel filters (see addFilter): whitelisting a
+    // channel evicts any channel filter for the same UC id.
+    data.filters = data.filters.filter(
+      (f) => !(f.kind === KIND.CHANNEL_ID && f.value.toLowerCase() === trimmed.toLowerCase())
+    );
+
+    const existing = data.whitelist.find(
+      (w) => w.value.toLowerCase() === trimmed.toLowerCase()
+    );
+    if (existing) {
+      existing.enabled = true;
+      if (meta.handle) existing.handle = meta.handle.toLowerCase();
+      if (meta.name) existing.name = meta.name;
+    } else {
+      const entry = {
+        id: genId(),
+        value: trimmed,
+        enabled: true,
+        createdAt: Date.now(),
+      };
+      if (meta.handle) entry.handle = meta.handle.toLowerCase();
+      if (meta.name) entry.name = meta.name;
+      data.whitelist.push(entry);
+    }
+    await setData(data);
+    return data;
+  }
+
+  async function removeWhitelist(id) {
+    const data = await getData();
+    data.whitelist = data.whitelist.filter((w) => w.id !== id);
+    await setData(data);
+    return data;
+  }
+
+  async function setWhitelistEnabled(id, enabled) {
+    const data = await getData();
+    const entry = data.whitelist.find((w) => w.id === id);
+    if (entry) entry.enabled = enabled;
     await setData(data);
     return data;
   }
@@ -211,6 +285,9 @@
       channelIds: new Set(),
       channelHandles: new Set(),
       titles: [],
+      // Channels the content script must never hide, checked before any filter.
+      whitelistIds: new Set(),
+      whitelistHandles: new Set(),
     };
 
     if (!matchers.enabled) return matchers;
@@ -229,6 +306,12 @@
       }
     }
 
+    for (const w of data.whitelist || []) {
+      if (!w.enabled) continue;
+      matchers.whitelistIds.add(w.value.trim());
+      if (w.handle) matchers.whitelistHandles.add(w.handle.toLowerCase());
+    }
+
     return matchers;
   }
 
@@ -244,6 +327,9 @@
     setFilterEnabled,
     setGlobalEnabled,
     setCategoryEnabled,
+    addWhitelist,
+    removeWhitelist,
+    setWhitelistEnabled,
     buildTitleRegex,
     compileMatchers,
     channelDisplayLabel,

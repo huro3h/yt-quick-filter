@@ -62,6 +62,22 @@
           </div>
         </section>
       </div>
+
+      <section class="card">
+        <h2>ホワイトリスト（除外チャンネル）</h2>
+        <form id="whitelist-form" class="add-form">
+          <input type="text" id="whitelist-value" placeholder="例: UCxxxxxxxxxxxxxxxxxxxxxx または @ハンドル名" autocomplete="off" />
+          <button type="submit">＋ 追加</button>
+        </form>
+        <p class="hint">
+          ここに登録したチャンネルの動画は、タイトル・チャンネルのどのフィルターに一致してもフィルターされません。入力形式はチャンネルフィルターと同じ（<code>UC...</code>・<code>@ハンドル名</code>・チャンネルURL）です。
+        </p>
+
+        <div class="filter-group">
+          <h3>登録済み <span class="count" id="whitelist-count">0</span></h3>
+          <ul class="filter-list" id="whitelist-list"></ul>
+        </div>
+      </section>
     </main>
   </div>
 
