@@ -253,6 +253,30 @@ button:hover {
   background: var(--row-hover);
 }
 
+.drag-handle {
+  flex: 0 0 auto;
+  cursor: grab;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 4px;
+  user-select: none;
+}
+
+.drag-handle:hover {
+  background: var(--row-hover);
+}
+
+.drag-handle:active {
+  cursor: grabbing;
+}
+
+.filter-row.dragging {
+  opacity: 0.5;
+  background: var(--row-hover);
+}
+
 .filter-row .value {
   flex: 1 1 auto;
   overflow: hidden;

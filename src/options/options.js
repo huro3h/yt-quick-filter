@@ -9,6 +9,8 @@
     setFilterEnabled,
     removeFilter,
     updateFilterValue,
+    reorderFilters,
+    reorderWhitelist,
     addFilter,
     addWhitelist,
     removeWhitelist,
@@ -68,9 +70,24 @@
     }
   }
 
-  function makeRow(filter) {
+  // A grab handle prepended to a row when reordering is allowed. Only the handle
+  // is `draggable` (not the whole row), so the toggle/edit/remove controls and
+  // text selection keep working normally.
+  function makeDragHandle() {
+    const handle = document.createElement('span');
+    handle.className = 'drag-handle';
+    handle.textContent = '⠿';
+    handle.title = 'ドラッグして並べ替え';
+    handle.setAttribute('draggable', 'true');
+    return handle;
+  }
+
+  function makeRow(filter, canReorder) {
     const li = document.createElement('li');
     li.className = 'filter-row' + (filter.enabled ? '' : ' disabled');
+    li.dataset.id = filter.id;
+
+    if (canReorder) li.appendChild(makeDragHandle());
 
     const label = document.createElement('label');
     label.className = 'switch small';
@@ -187,9 +204,12 @@
   // Whitelist rows are channel entries with an on/off toggle and remove button.
   // No inline edit (like channel filters, the value/handle/name triple must
   // stay consistent — re-add via the form to re-resolve).
-  function makeWhitelistRow(entry) {
+  function makeWhitelistRow(entry, canReorder) {
     const li = document.createElement('li');
     li.className = 'filter-row' + (entry.enabled ? '' : ' disabled');
+    li.dataset.id = entry.id;
+
+    if (canReorder) li.appendChild(makeDragHandle());
 
     const label = document.createElement('label');
     label.className = 'switch small';
@@ -234,9 +254,14 @@
 
     const whitelistEntries = (currentData.whitelist || []).filter(matchesQuery);
 
-    channelList.replaceChildren(...channelFilters.map(makeRow));
-    titleList.replaceChildren(...titleFilters.map(makeRow));
-    whitelistList.replaceChildren(...whitelistEntries.map(makeWhitelistRow));
+    // Reordering rewrites the stored array order, but a search shows only a
+    // subset — dragging within a filtered view would be ambiguous — so drag
+    // handles are only rendered when no search query is active.
+    const canReorder = !currentQuery;
+
+    channelList.replaceChildren(...channelFilters.map((f) => makeRow(f, canReorder)));
+    titleList.replaceChildren(...titleFilters.map((f) => makeRow(f, canReorder)));
+    whitelistList.replaceChildren(...whitelistEntries.map((e) => makeWhitelistRow(e, canReorder)));
 
     channelCount.textContent = String(channelFilters.length);
     titleCount.textContent = String(titleFilters.length);
@@ -296,10 +321,71 @@
     return null;
   }
 
+  // The row (excluding the one being dragged) whose vertical midpoint sits just
+  // below the cursor — i.e. the row the dragged item should be inserted before.
+  // null means "past the last row" (append to the end).
+  function getDragAfterElement(container, y) {
+    const rows = [...container.querySelectorAll('.filter-row:not(.dragging)')];
+    let closest = { offset: Number.NEGATIVE_INFINITY, element: null };
+    for (const row of rows) {
+      const box = row.getBoundingClientRect();
+      const offset = y - box.top - box.height / 2;
+      if (offset < 0 && offset > closest.offset) {
+        closest = { offset, element: row };
+      }
+    }
+    return closest.element;
+  }
+
+  // Wire native HTML5 drag-and-drop reordering on a list. Listeners live on the
+  // list element (not the rows), so they survive render()'s replaceChildren.
+  // `persist(orderedIds)` writes the new order to storage; the resulting
+  // storage.onChanged re-render reconciles the DOM.
+  function enableListDnd(listEl, persist) {
+    let dragging = null;
+
+    listEl.addEventListener('dragstart', (e) => {
+      const handle = e.target.closest('.drag-handle');
+      if (!handle) return;
+      dragging = handle.closest('.filter-row');
+      if (!dragging) return;
+      dragging.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', dragging.dataset.id || '');
+    });
+
+    listEl.addEventListener('dragover', (e) => {
+      if (!dragging) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      const after = getDragAfterElement(listEl, e.clientY);
+      if (after == null) {
+        listEl.appendChild(dragging);
+      } else if (after !== dragging) {
+        listEl.insertBefore(dragging, after);
+      }
+    });
+
+    listEl.addEventListener('drop', (e) => {
+      if (dragging) e.preventDefault();
+    });
+
+    listEl.addEventListener('dragend', async () => {
+      if (!dragging) return;
+      dragging.classList.remove('dragging');
+      dragging = null;
+      const orderedIds = [...listEl.querySelectorAll('.filter-row')].map((li) => li.dataset.id);
+      currentData = await persist(orderedIds);
+    });
+  }
+
   async function init() {
     currentData = await getData();
     globalToggle.checked = !!currentData.enabled;
     globalStatus.textContent = currentData.enabled ? '有効' : '無効';
+    enableListDnd(channelList, (ids) => reorderFilters(KIND.CHANNEL_ID, ids));
+    enableListDnd(titleList, (ids) => reorderFilters(KIND.TITLE, ids));
+    enableListDnd(whitelistList, (ids) => reorderWhitelist(ids));
     render();
   }
 

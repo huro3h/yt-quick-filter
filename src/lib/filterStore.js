@@ -131,6 +131,40 @@
     return data;
   }
 
+  // Reorder the entries of a single kind within `filters` to match `orderedIds`
+  // (filter ids in the desired new order). The array is the sole source of list
+  // order — there is no separate weight/order field — so reordering just rewrites
+  // the array. Entries of the *other* kind keep their positions (their slots are
+  // left untouched and the reordered kind is threaded back through its own slots).
+  async function reorderFilters(kind, orderedIds) {
+    const data = await getData();
+    const rank = new Map(orderedIds.map((id, i) => [id, i]));
+    const reordered = data.filters
+      .filter((f) => f.kind === kind && rank.has(f.id))
+      .sort((a, b) => rank.get(a.id) - rank.get(b.id));
+    let i = 0;
+    data.filters = data.filters.map((f) =>
+      f.kind === kind && rank.has(f.id) ? reordered[i++] : f
+    );
+    await setData(data);
+    return data;
+  }
+
+  // Reorder the whitelist array to match `orderedIds`. Same "array order is the
+  // order" model as reorderFilters; entries missing from orderedIds fall to the
+  // end (stable sort keeps their relative order).
+  async function reorderWhitelist(orderedIds) {
+    const data = await getData();
+    const rank = new Map(orderedIds.map((id, i) => [id, i]));
+    data.whitelist = (data.whitelist || []).slice().sort((a, b) => {
+      const ra = rank.has(a.id) ? rank.get(a.id) : Infinity;
+      const rb = rank.has(b.id) ? rank.get(b.id) : Infinity;
+      return ra - rb;
+    });
+    await setData(data);
+    return data;
+  }
+
   async function setFilterEnabled(id, enabled) {
     const data = await getData();
     const filter = data.filters.find((f) => f.id === id);
@@ -324,6 +358,8 @@
     addFilter,
     removeFilter,
     updateFilterValue,
+    reorderFilters,
+    reorderWhitelist,
     setFilterEnabled,
     setGlobalEnabled,
     setCategoryEnabled,
