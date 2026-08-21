@@ -163,13 +163,33 @@
   let toastEl = null;
   let toastTimer = null;
 
-  function showToast(message) {
+  // `onUndo`, if given, renders a "取り消し" link to the right of the message
+  // that runs the callback then swaps in a plain confirmation toast (no undo
+  // of the undo — keeps this from turning into a redo stack).
+  function showToast(message, onUndo) {
     if (!toastEl) {
       toastEl = document.createElement('div');
       toastEl.className = 'yqf-toast';
       document.body.appendChild(toastEl);
     }
-    toastEl.textContent = message;
+    toastEl.innerHTML = '';
+
+    const textEl = document.createElement('span');
+    textEl.textContent = message;
+    toastEl.appendChild(textEl);
+
+    if (onUndo) {
+      const undoBtn = document.createElement('button');
+      undoBtn.type = 'button';
+      undoBtn.className = 'yqf-toast-undo';
+      undoBtn.textContent = '取り消し';
+      undoBtn.addEventListener('click', async () => {
+        await onUndo();
+        showToast('取り消しました');
+      });
+      toastEl.appendChild(undoBtn);
+    }
+
     requestAnimationFrame(() => toastEl.classList.add('yqf-toast-visible'));
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
@@ -196,11 +216,19 @@
       return;
     }
 
+    // Snapshot before mutating so undo can restore the exact prior state —
+    // whether that's "no filter", "filter existed but disabled", or "this
+    // channel was whitelisted" — rather than guessing what to reverse.
+    const beforeData = await FilterStore.getData();
+
     // Channel filters and the whitelist are mutually exclusive: if this channel
     // was whitelisted, addFilter evicts it — reflect that in the toast.
     const wasWhitelisted = matchers.whitelistIds.has(id) || (handle && matchers.whitelistHandles.has(handle));
     await FilterStore.addFilter(FilterStore.KIND.CHANNEL_ID, id, { handle, name });
-    showToast(wasWhitelisted ? 'ホワイトリストから削除してブロックしました' : 'チャンネルをブロックしました');
+    showToast(wasWhitelisted ? 'ホワイトリストから削除してブロックしました' : 'チャンネルをブロックしました', async () => {
+      await FilterStore.setData(beforeData);
+      scanAll();
+    });
     scanAll();
   }
 

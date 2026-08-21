@@ -249,6 +249,17 @@ rasterized from its official SVG path — see `assets/icons/`. The same visual
 language (gray circle+slash) is reused inline for the per-card block button
 (`BLOCK_ICON_SVG` in `content.js`).
 
+The success toast carries a "取り消し" (undo) link (`showToast`'s `onUndo`
+param). Rather than reverse-engineering what to undo (delete the new filter?
+re-disable it? restore an evicted whitelist entry?), `handleBlockButtonClick`
+snapshots the whole storage object via `FilterStore.getData()` *before*
+calling `addFilter`, and undo just calls `FilterStore.setData(beforeData)` —
+a full state restore, correct regardless of which of those cases applied.
+Undo itself has no further undo (clicking it swaps in a plain "取り消しました"
+confirmation toast, no link), to avoid an undo/redo stack. Only one toast
+element is reused at a time, same as before — a second block action replaces
+the first toast (and its undo opportunity) outright.
+
 ### Shorts player (`youtube.com/shorts/...`)
 
 The standalone Shorts player is a different renderer tree from every other
