@@ -249,6 +249,36 @@ rasterized from its official SVG path — see `assets/icons/`. The same visual
 language (gray circle+slash) is reused inline for the per-card block button
 (`BLOCK_ICON_SVG` in `content.js`).
 
+### Shorts player (`youtube.com/shorts/...`)
+
+The standalone Shorts player is a different renderer tree from every other
+surface: `ytd-reel-video-renderer` wraps a Lit-based `yt-reel-channel-bar-view-model`
+(avatar + `@handle` link + subscribe button) rather than any of the existing
+`CHANNEL_LINK_SELECTORS`/`CHANNEL_NAME_BLOCK_SELECTORS` matches. The channel
+link's generic fallback (`a[href^="/channel/"], a[href^="/@"]`) already covers
+it, so only `.ytReelChannelBarViewModelChannelName` needed adding to
+`CHANNEL_NAME_BLOCK_SELECTORS` to anchor the button between the avatar and the
+name.
+
+`ytd-reel-video-renderer` is intentionally in its own `SHORTS_SELECTORS`
+constant, folded into `ALL_SELECTOR` (so it gets a block button) but excluded
+from the hide-evaluation branch in `processElement`: it's the single
+actively-playing video on a page you navigated straight to, not a list card,
+so hiding it the way a feed item gets `display:none`d isn't the same kind of
+useful — that's a deliberate scope cut, not an oversight, in case someone
+later wants to extend blocking to auto-skip a blocked Short.
+
+**Timing gotcha:** unlike feed cards, whose channel link is already in the DOM
+in the same mutation that inserts the card, the Shorts channel bar renders
+*after* `ytd-reel-video-renderer` already exists — a later, separate child
+mutation. `ensureBlockButton` bailed silently (no link found yet) and nothing
+ever retried, because `flushPending` only re-processed a newly-added node
+itself or its descendants, never an already-existing ancestor. Fixed by also
+walking up from every mutated node (`el.closest(ALL_SELECTOR)`) and retrying
+`ensureBlockButton` on that ancestor if it doesn't have the
+`data-yqf-btn-added` flag yet — cheap once attached since the flag then short-circuits it, and general enough that it'd fix the same class of bug on
+any other card whose channel link arrives late.
+
 ## UI display conventions
 
 - Popup and options both render channel filters as **name (fallback: handle,

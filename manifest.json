@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "YT Quick Filter",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Block YouTube channels and video titles, with quick ON/OFF toggles from the popup.",
   "icons": {
     "16": "assets/icons/16.png",

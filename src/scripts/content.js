@@ -17,7 +17,12 @@
 
   const CHANNEL_SELECTORS = ['ytd-channel-renderer', 'ytd-grid-channel-renderer'];
 
-  const ALL_SELECTOR = VIDEO_SELECTORS.concat(CHANNEL_SELECTORS).join(',');
+  // The standalone Shorts player (youtube.com/shorts/...) — button-only, never
+  // hidden by evaluateVideoCard: it's the single actively-playing video, not a
+  // list card, so hiding it the same way a feed item is hidden isn't wanted.
+  const SHORTS_SELECTORS = ['ytd-reel-video-renderer'];
+
+  const ALL_SELECTOR = VIDEO_SELECTORS.concat(CHANNEL_SELECTORS).concat(SHORTS_SELECTORS).join(',');
 
   const TITLE_SELECTORS = [
     '#video-title',
@@ -45,6 +50,7 @@
     '.yt-content-metadata-view-model',
     '#channel-name',
     '#byline',
+    '.ytReelChannelBarViewModelChannelName',
   ];
 
   const BLOCK_ICON_SVG =
@@ -226,8 +232,9 @@
 
     ensureBlockButton(el);
 
+    const isShorts = SHORTS_SELECTORS.some((sel) => el.matches(sel));
     let blocked = false;
-    if (matchers.enabled) {
+    if (matchers.enabled && !isShorts) {
       blocked = CHANNEL_SELECTORS.some((sel) => el.matches(sel))
         ? evaluateChannelCard(el)
         : evaluateVideoCard(el);
@@ -258,6 +265,14 @@
         processElement(el);
       } else if (el.querySelectorAll) {
         el.querySelectorAll(ALL_SELECTOR).forEach(processElement);
+      }
+      // Some cards (e.g. the Shorts player's channel bar) render their channel
+      // link asynchronously as a child mutation after the card itself already
+      // exists, so retry the block button on the nearest ancestor card too.
+      // Cheap once attached: gated by ensureBlockButton's own dataset flag.
+      const ancestorCard = el.closest && el.closest(ALL_SELECTOR);
+      if (ancestorCard && !ancestorCard.dataset.yqfBtnAdded) {
+        ensureBlockButton(ancestorCard);
       }
     });
     pending.clear();
