@@ -272,9 +272,26 @@ button:hover {
   cursor: grabbing;
 }
 
-.filter-row.dragging {
-  opacity: 0.5;
-  background: var(--row-hover);
+/* The row being dragged. It stays put until dropped. */
+.filter-row.dragging,
+.filter-row.dragging:hover {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+/* Where the dragged row will land, drawn over the boundary between rows. */
+.filter-list {
+  position: relative;
+}
+
+.drop-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  margin-top: -1px;
+  border-radius: 1px;
+  background: var(--accent);
+  pointer-events: none;
 }
 
 .filter-row .value {

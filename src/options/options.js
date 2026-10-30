@@ -321,11 +321,12 @@
     return null;
   }
 
-  // The row (excluding the one being dragged) whose vertical midpoint sits just
-  // below the cursor — i.e. the row the dragged item should be inserted before.
-  // null means "past the last row" (append to the end).
+  // The row whose vertical midpoint sits just below the cursor — i.e. the row
+  // the dragged item should be inserted before. null means "past the last row"
+  // (append to the end). The dragged row itself is a candidate too, so dropping
+  // it back on itself draws the line at its own top or bottom edge.
   function getDragAfterElement(container, y) {
-    const rows = [...container.querySelectorAll('.filter-row:not(.dragging)')];
+    const rows = [...container.querySelectorAll('.filter-row')];
     let closest = { offset: Number.NEGATIVE_INFINITY, element: null };
     for (const row of rows) {
       const box = row.getBoundingClientRect();
@@ -337,19 +338,99 @@
     return closest.element;
   }
 
+  // Draw the drop indicator just before `after` (or after the last row when
+  // null). It's absolutely positioned inside the list, and prepended rather
+  // than appended so `.filter-row:last-child` keeps matching the real last row.
+  function showDropLine(container, line, after) {
+    const rows = [...container.querySelectorAll('.filter-row')];
+    if (!rows.length) return;
+    const last = rows[rows.length - 1];
+    const y = after ? after.offsetTop : last.offsetTop + last.offsetHeight;
+    line.style.top = `${y}px`;
+    if (!line.isConnected) container.prepend(line);
+  }
+
+  // Auto-scroll while dragging near an edge. The browser's own drag autoscroll
+  // only kicks in within a few pixels of the edge and is slow, so use a wider
+  // band that speeds up the closer the cursor gets to the edge.
+  const AUTO_SCROLL_ZONE = 64; // px from the edge where scrolling starts
+  const AUTO_SCROLL_MAX_SPEED = 18; // px per frame at the very edge
+
+  function autoScrollSpeed(y, top, bottom) {
+    if (y < top + AUTO_SCROLL_ZONE) {
+      return -AUTO_SCROLL_MAX_SPEED * Math.min(1, (top + AUTO_SCROLL_ZONE - y) / AUTO_SCROLL_ZONE);
+    }
+    if (y > bottom - AUTO_SCROLL_ZONE) {
+      return AUTO_SCROLL_MAX_SPEED * Math.min(1, (y - (bottom - AUTO_SCROLL_ZONE)) / AUTO_SCROLL_ZONE);
+    }
+    return 0;
+  }
+
   // Wire native HTML5 drag-and-drop reordering on a list. Listeners live on the
   // list element (not the rows), so they survive render()'s replaceChildren.
-  // `persist(orderedIds)` writes the new order to storage; the resulting
-  // storage.onChanged re-render reconciles the DOM.
+  // Rows stay put while dragging; a line shows where the row will land, and
+  // the order only changes on drop. `persist(orderedIds)` writes the new order
+  // to storage; the resulting storage.onChanged re-render reconciles the DOM.
   function enableListDnd(listEl, persist) {
     let dragging = null;
+    let dropBefore = null; // the line sits before this row; null = at the end
+    let dropped = false;
+    // For auto-scroll. Tracked on the whole document so it keeps working while
+    // the cursor is outside the list (e.g. over a heading).
+    let pointerY = null;
+    let lastDragoverAt = 0;
+    let scrollFrame = 0;
+
+    const line = document.createElement('li');
+    line.className = 'drop-line';
+    line.setAttribute('aria-hidden', 'true');
+
+    function autoScrollStep() {
+      scrollFrame = 0;
+      if (!dragging) return;
+      // dragover keeps firing every few tens of ms even when the cursor is
+      // still; if it stops, the cursor has left the window.
+      if (pointerY != null && performance.now() - lastDragoverAt < 200) {
+        // The column lists scroll on their own; the page scrolls as a whole.
+        // Scroll the list first when it can, then the page.
+        const page = document.scrollingElement;
+        const box = listEl.getBoundingClientRect();
+        const targets = [
+          [listEl, autoScrollSpeed(pointerY, box.top, box.bottom)],
+          [page, autoScrollSpeed(pointerY, 0, window.innerHeight)],
+        ];
+        for (const [scroller, speed] of targets) {
+          if (speed === 0) continue;
+          const before = scroller.scrollTop;
+          scroller.scrollTop += speed;
+          if (scroller.scrollTop === before) continue;
+          // Rows slide under the cursor, so redraw the line to follow them.
+          if (line.isConnected) {
+            dropBefore = getDragAfterElement(listEl, pointerY);
+            showDropLine(listEl, line, dropBefore);
+          }
+          break;
+        }
+      }
+      scrollFrame = requestAnimationFrame(autoScrollStep);
+    }
+
+    document.addEventListener('dragover', (e) => {
+      if (!dragging) return;
+      pointerY = e.clientY;
+      lastDragoverAt = performance.now();
+    });
 
     listEl.addEventListener('dragstart', (e) => {
       const handle = e.target.closest('.drag-handle');
       if (!handle) return;
       dragging = handle.closest('.filter-row');
       if (!dragging) return;
+      dropBefore = dragging.nextElementSibling;
+      dropped = false;
+      pointerY = null;
       dragging.classList.add('dragging');
+      if (!scrollFrame) scrollFrame = requestAnimationFrame(autoScrollStep);
       e.dataTransfer.effectAllowed = 'move';
       e.dataTransfer.setData('text/plain', dragging.dataset.id || '');
     });
@@ -358,22 +439,37 @@
       if (!dragging) return;
       e.preventDefault();
       e.dataTransfer.dropEffect = 'move';
-      const after = getDragAfterElement(listEl, e.clientY);
-      if (after == null) {
-        listEl.appendChild(dragging);
-      } else if (after !== dragging) {
-        listEl.insertBefore(dragging, after);
-      }
+      dropBefore = getDragAfterElement(listEl, e.clientY);
+      showDropLine(listEl, line, dropBefore);
+    });
+
+    // Hide the line once the cursor leaves the list (dropping there is a
+    // no-op). dragleave also fires when crossing child elements, so ignore it
+    // while the cursor is still inside the list.
+    listEl.addEventListener('dragleave', (e) => {
+      if (!dragging || listEl.contains(e.relatedTarget)) return;
+      line.remove();
     });
 
     listEl.addEventListener('drop', (e) => {
-      if (dragging) e.preventDefault();
+      if (!dragging) return;
+      e.preventDefault();
+      dropped = true;
     });
 
+    // Releasing outside the list or cancelling with Esc never fires drop, so
+    // the order stays as it was.
     listEl.addEventListener('dragend', async () => {
       if (!dragging) return;
+      cancelAnimationFrame(scrollFrame);
+      scrollFrame = 0;
+      line.remove();
       dragging.classList.remove('dragging');
+      const moved = dragging;
       dragging = null;
+      if (!dropped || dropBefore === moved || dropBefore === moved.nextElementSibling) return;
+      if (dropBefore == null) listEl.appendChild(moved);
+      else listEl.insertBefore(moved, dropBefore);
       const orderedIds = [...listEl.querySelectorAll('.filter-row')].map((li) => li.dataset.id);
       currentData = await persist(orderedIds);
     });
