@@ -244,6 +244,40 @@ flag. Click handler: `preventDefault`/`stopPropagation` (cards are often
 wrapped in a navigation `<a>`), resolve the channel id (fetching only if the
 DOM only gave us a handle), `FilterStore.addFilter(...)`, toast, `scanAll()`.
 
+**Thumbnail overlay (2026-11-07, user request).** Beside the channel name the
+button caused a real bug: in `ytd-grid-video-renderer` the `#byline-container`
+is `flex-wrap: wrap` + `max-height: 1.8rem` + `overflow: hidden`, so a long
+name no longer fit next to the 16px button, wrapped to line 2 and was clipped
+— the card showed only the ⊘ with no channel name. Now, when a card has a
+thumbnail (`ytd-thumbnail` or the Lit `yt-thumbnail-view-model`), there is no
+per-card button at all: `ensureBlockButton` just records
+`thumbnail -> {card, link}` in a WeakMap, and **one shared `position:fixed`
+button** (`.yqf-block-btn-thumb`, red ⊘ on a dark circle, 28px) appended to
+`document.documentElement` is moved to the hovered thumbnail's bottom-left.
+Cards without a thumbnail (channel cards, the Shorts player) keep the old
+beside-the-name button. Measured reasons for the shared/fixed design:
+
+- On search results (and home), hovering starts YouTube's **inline preview**,
+  a `ytd-video-preview` living elsewhere in `ytd-app` and laid over the
+  thumbnail. The page container (`ytd-search`, `z-index: 0`) is a stacking
+  context, so a button *inside* the thumbnail stays under the preview whatever
+  its z-index (measured: `elementFromPoint` at the button hit the preview).
+- Once the preview covers the thumbnail, the thumbnail stops being `:hover`,
+  so hover is decided in a `pointermove` listener instead: a registered
+  thumbnail under the pointer → show; pointer over our button or the preview
+  *and* inside the thumbnail's rect → keep; anything else (incl. the masthead)
+  → hide. Hidden on any scroll (fixed position would drift) and when the
+  pointer leaves the window.
+- `handleBlockButtonClick(event, card, fallbackLink)` re-reads the channel link
+  from the card at click time, since YouTube recycles card elements.
+
+Verified in Brave Nightly (logged out) on a topic channel's live grid and on
+search results with the inline preview playing: button on top
+(`elementFromPoint`), click blocks the right channel and hides the card with no
+navigation, hidden after the pointer leaves. Pages with no channel link in the
+card (the watch-page sidebar lockups, a channel's own videos tab) got no button
+before this change either.
+
 Icon: Google Material Symbols "block" glyph (Apache-2.0, free to use),
 rasterized from its official SVG path — see `assets/icons/`. The same visual
 language (gray circle+slash) is reused inline for the per-card block button

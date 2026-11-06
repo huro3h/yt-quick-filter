@@ -53,6 +53,13 @@
     '.ytReelChannelBarViewModelChannelName',
   ];
 
+  // Thumbnails the block button is overlaid on (bottom-left, while hovered).
+  // `ytd-thumbnail` is the Polymer one (grid, search results);
+  // `yt-thumbnail-view-model` is the newer Lit lockup (channel video tabs,
+  // watch-page sidebar). Cards without one (channel cards, the Shorts player)
+  // keep the button beside the channel name.
+  const THUMBNAIL_HOST_SELECTOR = 'ytd-thumbnail, yt-thumbnail-view-model';
+
   const BLOCK_ICON_SVG =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"></circle><line x1="5.8" y1="18.2" x2="18.2" y2="5.8"></line></svg>';
 
@@ -197,10 +204,13 @@
     }, 2200);
   }
 
-  async function handleBlockButtonClick(event, link) {
+  async function handleBlockButtonClick(event, card, fallbackLink) {
     event.preventDefault();
     event.stopPropagation();
 
+    // Read the link at click time: YouTube recycles card elements across SPA
+    // navigations, so the one seen when the button was added may be stale.
+    const link = findChannelLink(card) || fallbackLink;
     const href = link.getAttribute('href') || '';
     if (!href) {
       showToast('チャンネル情報を取得できませんでした');
@@ -238,21 +248,33 @@
     const link = findChannelLink(el) || el.querySelector('a[href^="/channel/"], a[href^="/@"]');
     if (!link) return;
 
+    const thumbnail = el.querySelector(THUMBNAIL_HOST_SELECTOR);
+    if (thumbnail) {
+      el.dataset.yqfBtnAdded = '1';
+      // Nested cards (ytd-rich-item-renderer > yt-lockup-view-model) share one
+      // thumbnail; the first (outer) card wins, which is the one that gets hidden.
+      if (!thumbnailCards.has(thumbnail)) thumbnailCards.set(thumbnail, { card: el, link });
+      return;
+    }
+
     const anchorPoint = link.closest(CHANNEL_NAME_BLOCK_SELECTORS.join(',')) || link;
     const parent = anchorPoint.parentElement;
     if (!parent) return;
 
     el.dataset.yqfBtnAdded = '1';
+    parent.insertBefore(createBlockButton(el, link), anchorPoint);
+  }
 
+  // card/link null = the shared thumbnail overlay, which wires its own click.
+  function createBlockButton(card, link) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'yqf-block-btn';
     btn.title = 'このチャンネルをブロック';
     btn.setAttribute('aria-label', 'チャンネルをブロック');
     btn.innerHTML = BLOCK_ICON_SVG;
-    btn.addEventListener('click', (event) => handleBlockButtonClick(event, link));
-
-    parent.insertBefore(btn, anchorPoint);
+    if (card) btn.addEventListener('click', (event) => handleBlockButtonClick(event, card, link));
+    return btn;
   }
 
   function processElement(el) {
@@ -351,6 +373,83 @@
     if (Object.hasOwn(changes, FilterStore.STORAGE_KEY)) {
       refreshMatchers(changes[FilterStore.STORAGE_KEY].newValue);
     }
+  });
+
+  // The thumbnail overlay is ONE shared, position:fixed button attached to the
+  // document root and moved onto whichever thumbnail the pointer is over.
+  // It can't live inside the thumbnail: on search results / home, hovering
+  // starts YouTube's inline preview player, laid over the thumbnail from
+  // elsewhere in ytd-app, and the page container (e.g. ytd-search, z-index 0)
+  // is a stacking context no z-index inside it can escape. For the same reason
+  // "hovered" is decided by pointer position, not CSS :hover — once the preview
+  // covers the thumbnail, the thumbnail itself is no longer :hover.
+  const thumbnailCards = new WeakMap(); // thumbnail -> { card, link }
+  const PREVIEW_SELECTOR = 'ytd-video-preview';
+  let overlayButton = null;
+  let hoveredThumbnail = null;
+
+  function getOverlayButton() {
+    if (!overlayButton) {
+      overlayButton = createBlockButton(null, null);
+      overlayButton.classList.add('yqf-block-btn-thumb');
+      overlayButton.addEventListener('click', (event) => {
+        const entry = hoveredThumbnail && thumbnailCards.get(hoveredThumbnail);
+        if (!entry) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+        handleBlockButtonClick(event, entry.card, entry.link);
+        setHoveredThumbnail(null);
+      });
+    }
+    if (!overlayButton.isConnected) document.documentElement.appendChild(overlayButton);
+    return overlayButton;
+  }
+
+  function setHoveredThumbnail(next) {
+    hoveredThumbnail = next;
+    if (!next) {
+      if (overlayButton) overlayButton.classList.remove('yqf-visible');
+      return;
+    }
+    const btn = getOverlayButton();
+    const r = next.getBoundingClientRect();
+    btn.style.left = `${r.left + 6}px`;
+    btn.style.top = `${r.bottom - 6 - btn.offsetHeight}px`;
+    btn.classList.add('yqf-visible');
+  }
+
+  function pointerInside(el, x, y) {
+    const r = el.getBoundingClientRect();
+    return x >= r.left && x < r.right && y >= r.top && y < r.bottom;
+  }
+
+  document.addEventListener(
+    'pointermove',
+    (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target) return;
+      const host = target.closest(THUMBNAIL_HOST_SELECTOR);
+      if (host && thumbnailCards.has(host)) {
+        setHoveredThumbnail(host);
+        return;
+      }
+      // Still "on" the hovered thumbnail if the pointer is over our button or
+      // the inline preview covering it, and inside the thumbnail's box.
+      const overCover = target === overlayButton || overlayButton?.contains(target) || target.closest(PREVIEW_SELECTOR);
+      if (hoveredThumbnail && hoveredThumbnail.isConnected && overCover && pointerInside(hoveredThumbnail, event.clientX, event.clientY)) {
+        return;
+      }
+      if (hoveredThumbnail) setHoveredThumbnail(null);
+    },
+    { passive: true }
+  );
+  // The button is fixed-position; drop it on scroll and let the next pointermove re-place it.
+  document.addEventListener('scroll', () => hoveredThumbnail && setHoveredThumbnail(null), { passive: true, capture: true });
+  // Pointer left the window (pointerout with no destination).
+  document.addEventListener('pointerout', (event) => {
+    if (!event.relatedTarget && hoveredThumbnail) setHoveredThumbnail(null);
   });
 
   document.addEventListener('yt-navigate-finish', scanAll);
