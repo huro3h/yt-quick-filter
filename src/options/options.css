@@ -131,6 +131,29 @@ ul.column-filter-list {
   padding: 6px 10px;
 }
 
+/* エクスポートの書き出し先(ファイル名だけ)と、選び直す「変更」 */
+.export-target {
+  margin: -12px 0 16px;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.export-target .link-btn {
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.export-target .link-btn:hover {
+  color: var(--accent);
+}
+
 .global-status {
   font-size: 12px;
   color: var(--muted);

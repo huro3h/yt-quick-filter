@@ -21,6 +21,7 @@ manifest.json                 MV3 manifest
 assets/icons/{16,48,128}.png     Toolbar icon, gray — shown when the global switch is off
 assets/icons/{16,48,128}-on.png  Same glyph recolored red — shown when the global switch is on
 src/lib/filterStore.js        Shared data model + storage + resolvers (plain script, attaches to window/self.FilterStore)
+src/lib/exportFile.js         Export target: remembers the picked file handle (IndexedDB) and overwrites it (window.ExportFile, options page only)
 src/scripts/background.js     Sets default storage on install; handles keyboard shortcut commands.
 src/scripts/content.js        Runs on youtube.com: DOM filtering + "block channel" button
 src/scripts/content.css       Styles for the injected block button + toast
@@ -345,6 +346,35 @@ any other card whose channel link arrives late.
   affordance** — their `value` is a UC id paired with a resolved
   `handle`/`name`, and hand-editing the raw id would desync that triple
   (re-add via the form, which re-resolves, instead).
+
+## Export to a fixed file (1.4.0, 2026-11-15)
+
+User request: the user keeps every ~/projects tool's exported settings in a
+git repo (private, encrypted) and wants diffs, so all exporting extensions
+were aligned to yt-live-helper's approach. `src/lib/exportFile.js`: the first
+export opens `showSaveFilePicker` (id `export-file`, suggested name
+`yt-quick-filter-settings.json` — was `yt-quick-filter-backup.json`) and the
+`FileSystemFileHandle` goes into IndexedDB `export-file`/`handles`/`exportFile`;
+later exports `queryPermission` → `requestPermission` (after a browser
+restart) → re-pick if denied. The options page is a normal tab, so the picker
+runs straight from the click. A small right-aligned line under the header shows
+the file name (the folder is not visible to extensions) and 「変更」 (re-pick +
+export).
+
+**Key order gotcha (measured):** `chrome.storage` hands objects back with keys
+sorted by name, but a filter just added on the options page keeps insertion
+order (`id, kind, value, enabled, createdAt`). Exporting `currentData` as-is
+produced different files for the same settings depending on whether the page
+had been reloaded. `sortKeys()` in `options.js` sorts keys recursively (arrays
+keep their order) before `JSON.stringify`; trailing newline. Import does not
+care about key order.
+
+**Brave has no `showSaveFilePicker`** → falls back to `<a download>` with the
+same fixed name and hides 「変更」. Verified in Brave Nightly (scratch script,
+picker stubbed to return an OPFS handle): download name, picker's suggested
+name, picked file identical to the download, no picker on the 2nd export,
+「変更」 re-picks. **Not verified:** the real dialog and the re-permission
+prompt in Chrome.
 
 ## Repo hygiene: no real examples in comments/docs
 

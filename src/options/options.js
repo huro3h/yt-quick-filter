@@ -39,6 +39,8 @@
   const exportBtn = $('export-btn');
   const importBtn = $('import-btn');
   const importFile = $('import-file');
+  const exportTarget = $('export-target');
+  const exportChange = $('export-change');
   const toast = $('toast');
 
   let currentData = null;
@@ -591,16 +593,40 @@
     render();
   });
 
-  exportBtn.addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify(currentData, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'yt-quick-filter-backup.json';
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast('エクスポートしました');
-  });
+  // 書き出し先は初回に選んだファイル(exportFile.js)。拡張機能から見えるのはファイル名だけで、フォルダは分からない
+  function showExportTarget(handle) {
+    if (!ExportFile.canPickFile) {
+      exportTarget.textContent = 'ダウンロードフォルダ(このブラウザは書き出し先を選べません)';
+      exportChange.hidden = true;
+      return;
+    }
+    exportTarget.textContent = handle ? handle.name : '未設定(初回に選びます)';
+  }
+
+  // オブジェクトのキーを名前順に並べ直す(配列の並びはそのまま)。storage から読み直した値はキーが名前順、
+  // この画面で足したばかりの値は足した順になるので、そろえないと同じ設定でも書き出すたびに差分が出る
+  function sortKeys(value) {
+    if (Array.isArray(value)) return value.map(sortKeys);
+    if (!value || typeof value !== 'object') return value;
+    return Object.fromEntries(Object.keys(value).sort().map((k) => [k, sortKeys(value[k])]));
+  }
+
+  async function exportData(choose) {
+    let result;
+    try {
+      result = await ExportFile.write(`${JSON.stringify(sortKeys(currentData), null, 2)}\n`, { choose });
+    } catch (e) {
+      showToast('エクスポートできませんでした。「変更」から書き出し先を選び直してください', 'error');
+      return;
+    }
+    if (!result) return; // ダイアログを閉じた
+    if (!result.downloaded) showExportTarget(await ExportFile.loadHandle());
+    showToast(`${result.name} にエクスポートしました`);
+  }
+
+  exportBtn.addEventListener('click', () => exportData(false));
+  exportChange.addEventListener('click', () => exportData(true));
+  ExportFile.loadHandle().then(showExportTarget);
 
   importBtn.addEventListener('click', () => importFile.click());
 
