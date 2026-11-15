@@ -39,7 +39,8 @@
   const exportBtn = $('export-btn');
   const importBtn = $('import-btn');
   const importFile = $('import-file');
-  const exportTarget = $('export-target');
+  const exportDir = $('export-dir');
+  const exportName = $('export-name');
   const exportChange = $('export-change');
   const toast = $('toast');
 
@@ -593,14 +594,17 @@
     render();
   });
 
-  // 書き出し先は初回に選んだファイル(exportFile.js)。拡張機能から見えるのはファイル名だけで、フォルダは分からない
-  function showExportTarget(handle) {
-    if (!ExportFile.canPickFile) {
-      exportTarget.textContent = 'ダウンロードフォルダ(このブラウザは書き出し先を選べません)';
+  // 書き出し先は、初回に選んだフォルダの中の、欄で決めたファイル名のファイル(exportFile.js)。
+  // フォルダは名前しか分からない(フルパスは拡張機能から見えない)
+  async function showExportTarget() {
+    exportName.value = await ExportFile.loadFileName();
+    if (!ExportFile.canPickFolder) {
+      exportDir.textContent = 'ダウンロードフォルダ(このブラウザはフォルダを選べません)';
       exportChange.hidden = true;
       return;
     }
-    exportTarget.textContent = handle ? handle.name : '未設定(初回に選びます)';
+    const dir = await ExportFile.loadExportDir();
+    exportDir.textContent = dir ? dir.name : '(フォルダは初回に選びます)';
   }
 
   // オブジェクトのキーを名前順に並べ直す(配列の並びはそのまま)。storage から読み直した値はキーが名前順、
@@ -611,22 +615,42 @@
     return Object.fromEntries(Object.keys(value).sort().map((k) => [k, sortKeys(value[k])]));
   }
 
-  async function exportData(choose) {
+  async function exportData(chooseDir) {
+    // 欄を書き換えたままボタンを押したときも、その名前で書き出す
+    try {
+      exportName.value = await ExportFile.saveFileName(exportName.value);
+    } catch (e) {
+      showToast(e.message, 'error');
+      return;
+    }
     let result;
     try {
-      result = await ExportFile.write(`${JSON.stringify(sortKeys(currentData), null, 2)}\n`, { choose });
+      result = await ExportFile.exportToFile(`${JSON.stringify(sortKeys(currentData), null, 2)}\n`, { chooseDir });
     } catch (e) {
-      showToast('エクスポートできませんでした。「変更」から書き出し先を選び直してください', 'error');
+      showToast('エクスポートできませんでした。「フォルダを変更」から書き出し先を選び直してください', 'error');
       return;
     }
     if (!result) return; // ダイアログを閉じた
-    if (!result.downloaded) showExportTarget(await ExportFile.loadHandle());
-    showToast(`${result.name} にエクスポートしました`);
+    await showExportTarget();
+    showToast(`${result.path} にエクスポートしました`);
   }
+
+  // ファイル名は欄から離れたとき・Enter で覚える。使えない名前なら覚えている名前に戻す
+  exportName.addEventListener('change', async () => {
+    try {
+      exportName.value = await ExportFile.saveFileName(exportName.value);
+    } catch (e) {
+      showToast(e.message, 'error');
+      exportName.value = await ExportFile.loadFileName();
+    }
+  });
+  exportName.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.isComposing) exportName.blur();
+  });
 
   exportBtn.addEventListener('click', () => exportData(false));
   exportChange.addEventListener('click', () => exportData(true));
-  ExportFile.loadHandle().then(showExportTarget);
+  showExportTarget();
 
   importBtn.addEventListener('click', () => importFile.click());
 

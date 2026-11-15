@@ -23,10 +23,12 @@
       </label>
       <span class="global-status" id="global-status">有効</span>
     </header>
-    <p class="export-target">
-      エクスポート先: <span id="export-target">未設定(初回に選びます)</span>
-      <button type="button" id="export-change" class="link-btn">変更</button>
-    </p>
+    <div class="export-target">
+      <label for="export-name">エクスポート先:</label>
+      <span id="export-dir">(フォルダは初回に選びます)</span><span class="export-sep">/</span>
+      <input type="text" id="export-name" spellcheck="false" autocomplete="off" />
+      <button type="button" id="export-change" class="link-btn">フォルダを変更</button>
+    </div>
 
     <main class="page-main">
       <div class="search-row-page">
