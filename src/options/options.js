@@ -53,9 +53,6 @@
     return haystack.includes(currentQuery);
   }
 
-  // Render a channel entry's label into `container` as "Name (UC...)" when a
-  // name/handle is known, else the raw id. Shared by channel filters and
-  // whitelist rows (both carry the same value/name/handle triple).
   function fillChannelLabel(container, entry) {
     container.title = [entry.name, entry.handle, entry.value].filter(Boolean).join(' · ');
     const label = entry.name || entry.handle;
@@ -73,9 +70,6 @@
     }
   }
 
-  // A grab handle prepended to a row when reordering is allowed. Only the handle
-  // is `draggable` (not the whole row), so the toggle/edit/remove controls and
-  // text selection keep working normally.
   function makeDragHandle() {
     const handle = document.createElement('span');
     handle.className = 'drag-handle';
@@ -117,8 +111,6 @@
     }
     li.appendChild(value);
 
-    // Title filters can be edited in place (channel filters can't — see
-    // updateFilterValue's note about the id/handle/name triple).
     if (filter.kind === KIND.TITLE) {
       const editBtn = document.createElement('button');
       editBtn.className = 'edit-btn';
@@ -145,9 +137,6 @@
     return li;
   }
 
-  // Inline editor swapped in for a title row when its ✎ is clicked. Confirming
-  // re-renders the whole list, so the temporary editing row is discarded; the
-  // same happens on cancel/Esc or if a concurrent render() fires.
   function makeEditRow(filter) {
     const li = document.createElement('li');
     li.className = 'filter-row editing';
@@ -204,9 +193,6 @@
     return li;
   }
 
-  // Whitelist rows are channel entries with an on/off toggle and remove button.
-  // No inline edit (like channel filters, the value/handle/name triple must
-  // stay consistent — re-add via the form to re-resolve).
   function makeWhitelistRow(entry, canReorder) {
     const li = document.createElement('li');
     li.className = 'filter-row' + (entry.enabled ? '' : ' disabled');
@@ -257,9 +243,6 @@
 
     const whitelistEntries = (currentData.whitelist || []).filter(matchesQuery);
 
-    // Reordering rewrites the stored array order, but a search shows only a
-    // subset — dragging within a filtered view would be ambiguous — so drag
-    // handles are only rendered when no search query is active.
     const canReorder = !currentQuery;
 
     channelList.replaceChildren(...channelFilters.map((f) => makeRow(f, canReorder)));
@@ -293,7 +276,6 @@
 
   let toastTimer = null;
 
-  // type: 'success'(緑) / 'error'(赤) / 'neutral'(進行中などの中立=既定の暗色)
   function showToast(text, type = 'success', autoHide = true) {
     toast.textContent = text;
     toast.classList.remove('toast-success', 'toast-error');
@@ -307,14 +289,11 @@
     }, 2200);
   }
 
-  // Accepts a channel id, an "@handle", or a full channel URL of either form.
   function classifyChannelInput(raw) {
     const value = raw.trim();
     const idInUrl = /\/channel\/(UC[\w-]{20,})/.exec(value);
     if (idInUrl) return { type: 'id', value: idInUrl[1] };
 
-    // Handles can contain non-Latin characters (e.g. "@サンプルチャンネル名"), so
-    // match everything up to the next URL delimiter/whitespace rather than \w.
     const handleInUrl = /\/(@[^/?#\s]+)/.exec(value);
     if (handleInUrl) return { type: 'handle', value: handleInUrl[1].toLowerCase() };
 
@@ -324,10 +303,6 @@
     return null;
   }
 
-  // The row whose vertical midpoint sits just below the cursor — i.e. the row
-  // the dragged item should be inserted before. null means "past the last row"
-  // (append to the end). The dragged row itself is a candidate too, so dropping
-  // it back on itself draws the line at its own top or bottom edge.
   function getDragAfterElement(container, y) {
     const rows = [...container.querySelectorAll('.filter-row')];
     let closest = { offset: Number.NEGATIVE_INFINITY, element: null };
@@ -341,9 +316,6 @@
     return closest.element;
   }
 
-  // Draw the drop indicator just before `after` (or after the last row when
-  // null). It's absolutely positioned inside the list, and prepended rather
-  // than appended so `.filter-row:last-child` keeps matching the real last row.
   function showDropLine(container, line, after) {
     const rows = [...container.querySelectorAll('.filter-row')];
     if (!rows.length) return;
@@ -353,11 +325,8 @@
     if (!line.isConnected) container.prepend(line);
   }
 
-  // Auto-scroll while dragging near an edge. The browser's own drag autoscroll
-  // only kicks in within a few pixels of the edge and is slow, so use a wider
-  // band that speeds up the closer the cursor gets to the edge.
-  const AUTO_SCROLL_ZONE = 64; // px from the edge where scrolling starts
-  const AUTO_SCROLL_MAX_SPEED = 18; // px per frame at the very edge
+  const AUTO_SCROLL_ZONE = 64;
+  const AUTO_SCROLL_MAX_SPEED = 18;
 
   function autoScrollSpeed(y, top, bottom) {
     if (y < top + AUTO_SCROLL_ZONE) {
@@ -369,17 +338,10 @@
     return 0;
   }
 
-  // Wire native HTML5 drag-and-drop reordering on a list. Listeners live on the
-  // list element (not the rows), so they survive render()'s replaceChildren.
-  // Rows stay put while dragging; a line shows where the row will land, and
-  // the order only changes on drop. `persist(orderedIds)` writes the new order
-  // to storage; the resulting storage.onChanged re-render reconciles the DOM.
   function enableListDnd(listEl, persist) {
     let dragging = null;
-    let dropBefore = null; // the line sits before this row; null = at the end
+    let dropBefore = null;
     let dropped = false;
-    // For auto-scroll. Tracked on the whole document so it keeps working while
-    // the cursor is outside the list (e.g. over a heading).
     let pointerY = null;
     let lastDragoverAt = 0;
     let scrollFrame = 0;
@@ -391,11 +353,7 @@
     function autoScrollStep() {
       scrollFrame = 0;
       if (!dragging) return;
-      // dragover keeps firing every few tens of ms even when the cursor is
-      // still; if it stops, the cursor has left the window.
       if (pointerY != null && performance.now() - lastDragoverAt < 200) {
-        // The column lists scroll on their own; the page scrolls as a whole.
-        // Scroll the list first when it can, then the page.
         const page = document.scrollingElement;
         const box = listEl.getBoundingClientRect();
         const targets = [
@@ -407,7 +365,6 @@
           const before = scroller.scrollTop;
           scroller.scrollTop += speed;
           if (scroller.scrollTop === before) continue;
-          // Rows slide under the cursor, so redraw the line to follow them.
           if (line.isConnected) {
             dropBefore = getDragAfterElement(listEl, pointerY);
             showDropLine(listEl, line, dropBefore);
@@ -446,9 +403,6 @@
       showDropLine(listEl, line, dropBefore);
     });
 
-    // Hide the line once the cursor leaves the list (dropping there is a
-    // no-op). dragleave also fires when crossing child elements, so ignore it
-    // while the cursor is still inside the list.
     listEl.addEventListener('dragleave', (e) => {
       if (!dragging || listEl.contains(e.relatedTarget)) return;
       line.remove();
@@ -460,8 +414,6 @@
       dropped = true;
     });
 
-    // Releasing outside the list or cancelling with Esc never fires drop, so
-    // the order stays as it was.
     listEl.addEventListener('dragend', async () => {
       if (!dragging) return;
       cancelAnimationFrame(scrollFrame);
@@ -498,10 +450,6 @@
     render();
   });
 
-  // Parse + resolve a channel from raw form input, disabling the given form's
-  // input/submit while the (network) resolution runs. Shared by the channel
-  // filter form and the whitelist form. Returns { id, handle, name } or null
-  // (a toast is shown for the failure).
   async function resolveChannelFromForm(raw, input, form) {
     const parsed = classifyChannelInput(raw);
     if (!parsed) {
@@ -594,8 +542,6 @@
     render();
   });
 
-  // 書き出し先は、初回に選んだフォルダの中の、欄で決めたファイル名のファイル(exportFile.js)。
-  // フォルダは名前しか分からない(フルパスは拡張機能から見えない)
   async function showExportTarget() {
     exportName.value = await ExportFile.loadFileName();
     if (!ExportFile.canPickFolder) {
@@ -607,8 +553,6 @@
     exportDir.textContent = dir ? dir.name : '(フォルダは初回に選びます)';
   }
 
-  // オブジェクトのキーを名前順に並べ直す(配列の並びはそのまま)。storage から読み直した値はキーが名前順、
-  // この画面で足したばかりの値は足した順になるので、そろえないと同じ設定でも書き出すたびに差分が出る
   function sortKeys(value) {
     if (Array.isArray(value)) return value.map(sortKeys);
     if (!value || typeof value !== 'object') return value;
@@ -616,7 +560,6 @@
   }
 
   async function exportData(chooseDir) {
-    // 欄を書き換えたままボタンを押したときも、その名前で書き出す
     try {
       exportName.value = await ExportFile.saveFileName(exportName.value);
     } catch (e) {
@@ -630,12 +573,11 @@
       showToast('エクスポートできませんでした。「フォルダを変更」から書き出し先を選び直してください', 'error');
       return;
     }
-    if (!result) return; // ダイアログを閉じた
+    if (!result) return;
     await showExportTarget();
     showToast(`${result.path} にエクスポートしました`);
   }
 
-  // ファイル名は欄から離れたとき・Enter で覚える。使えない名前なら覚えている名前に戻す
   exportName.addEventListener('change', async () => {
     try {
       exportName.value = await ExportFile.saveFileName(exportName.value);

@@ -85,8 +85,6 @@ body {
   min-height: 0;
 }
 
-/* .filter-list の overflow:hidden(角丸クリップ)が後方にあり同詳細度で勝つため、
-   縦スクロールだけ ul を付けて詳細度で勝たせる。横クリップは .filter-list 側に残す。 */
 ul.column-filter-list {
   overflow-y: auto;
   max-height: 500px;
@@ -131,7 +129,6 @@ ul.column-filter-list {
   padding: 6px 10px;
 }
 
-/* エクスポートの書き出し先: フォルダ名 / ファイル名の欄 / フォルダを変更 */
 .export-target {
   display: flex;
   flex-wrap: wrap;
@@ -314,13 +311,11 @@ button:hover {
   cursor: grabbing;
 }
 
-/* The row being dragged. It stays put until dropped. */
 .filter-row.dragging,
 .filter-row.dragging:hover {
   background: color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
-/* Where the dragged row will land, drawn over the boundary between rows. */
 .filter-list {
   position: relative;
 }
@@ -433,8 +428,6 @@ button:hover {
   left: 50%;
   top: 24px;
   transform: translateX(-50%) translateY(-8px);
-  /* 種別ごとの主色(--toast-accent)を薄めた淡い背景 + 主色1pxのフチ。
-     既定(進行中など)はミュート色。 */
   --toast-accent: var(--muted);
   background: color-mix(in srgb, var(--toast-accent) 14%, var(--bg));
   color: var(--fg);
@@ -454,8 +447,6 @@ button:hover {
   transform: translateX(-50%) translateY(0);
 }
 
-/* 正常終了(削除・更新・追加・入出力)は緑、バリデーション/エラーは赤。
-   背景は主色を薄めた淡色、フチと文字は主色そのもの。 */
 .toast.toast-success {
   --toast-accent: var(--success);
   color: var(--success);
@@ -466,7 +457,6 @@ button:hover {
   color: var(--accent);
 }
 
-/* Toggle switch (shared with popup) */
 .switch {
   position: relative;
   display: inline-block;

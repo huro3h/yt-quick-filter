@@ -1,7 +1,6 @@
 (function () {
   'use strict';
 
-  // Container-level renderers: each one represents a single video or channel "card".
   const VIDEO_SELECTORS = [
     'ytd-rich-item-renderer',
     'ytd-video-renderer',
@@ -17,9 +16,6 @@
 
   const CHANNEL_SELECTORS = ['ytd-channel-renderer', 'ytd-grid-channel-renderer'];
 
-  // The standalone Shorts player (youtube.com/shorts/...) — button-only, never
-  // hidden by evaluateVideoCard: it's the single actively-playing video, not a
-  // list card, so hiding it the same way a feed item is hidden isn't wanted.
   const SHORTS_SELECTORS = ['ytd-reel-video-renderer'];
 
   const ALL_SELECTOR = VIDEO_SELECTORS.concat(CHANNEL_SELECTORS).concat(SHORTS_SELECTORS).join(',');
@@ -42,8 +38,6 @@
     '#byline a',
   ];
 
-  // Elements to insert the block button before, so it's not fighting with a
-  // Polymer component's own re-rendering of its light-dom text content.
   const CHANNEL_NAME_BLOCK_SELECTORS = [
     'ytd-channel-name',
     'ytd-video-owner-renderer',
@@ -53,11 +47,6 @@
     '.ytReelChannelBarViewModelChannelName',
   ];
 
-  // Thumbnails the block button is overlaid on (bottom-left, while hovered).
-  // `ytd-thumbnail` is the Polymer one (grid, search results);
-  // `yt-thumbnail-view-model` is the newer Lit lockup (channel video tabs,
-  // watch-page sidebar). Cards without one (channel cards, the Shorts player)
-  // keep the button beside the channel name.
   const THUMBNAIL_HOST_SELECTOR = 'ytd-thumbnail, yt-thumbnail-view-model';
 
   const BLOCK_ICON_SVG =
@@ -88,7 +77,6 @@
   function findChannelLink(root) {
     const el = firstMatch(root, CHANNEL_LINK_SELECTORS);
     if (el) return el;
-    // Fallback: any link that looks like a channel/handle URL.
     const links = root.querySelectorAll('a[href^="/channel/"], a[href^="/@"]');
     return links.length ? links[0] : null;
   }
@@ -98,15 +86,11 @@
     return m ? m[1] : null;
   }
 
-  // Handles can contain non-Latin characters (e.g. "@サンプルチャンネル名"), so
-  // match everything up to the next URL delimiter rather than restricting to \w.
   function extractChannelHandle(href) {
     const m = /^\/(@[^/?#]+)/.exec(href || '');
     return m ? m[1].toLowerCase() : null;
   }
 
-  // Newer YouTube layouts mostly render channel links as "/@handle" instead of
-  // "/channel/UC...", so the UC id often isn't present in the DOM at all.
   async function resolveChannelId(href) {
     const directId = extractChannelId(href);
     if (directId) return directId;
@@ -128,8 +112,6 @@
     return false;
   }
 
-  // Whitelisted channels are exempt from all filtering — checked before any
-  // title/channel match so their cards are never hidden.
   function isChannelWhitelisted(href) {
     const id = extractChannelId(href);
     if (id && matchers.whitelistIds.has(id)) return true;
@@ -165,14 +147,9 @@
     return isChannelBlocked(href);
   }
 
-  // ---- Block button injected next to the channel name ----
-
   let toastEl = null;
   let toastTimer = null;
 
-  // `onUndo`, if given, renders a "取り消し" link to the right of the message
-  // that runs the callback then swaps in a plain confirmation toast (no undo
-  // of the undo — keeps this from turning into a redo stack).
   function showToast(message, onUndo) {
     if (!toastEl) {
       toastEl = document.createElement('div');
@@ -208,8 +185,6 @@
     event.preventDefault();
     event.stopPropagation();
 
-    // Read the link at click time: YouTube recycles card elements across SPA
-    // navigations, so the one seen when the button was added may be stale.
     const link = findChannelLink(card) || fallbackLink;
     const href = link.getAttribute('href') || '';
     if (!href) {
@@ -226,13 +201,8 @@
       return;
     }
 
-    // Snapshot before mutating so undo can restore the exact prior state —
-    // whether that's "no filter", "filter existed but disabled", or "this
-    // channel was whitelisted" — rather than guessing what to reverse.
     const beforeData = await FilterStore.getData();
 
-    // Channel filters and the whitelist are mutually exclusive: if this channel
-    // was whitelisted, addFilter evicts it — reflect that in the toast.
     const wasWhitelisted = matchers.whitelistIds.has(id) || (handle && matchers.whitelistHandles.has(handle));
     await FilterStore.addFilter(FilterStore.KIND.CHANNEL_ID, id, { handle, name });
     showToast(wasWhitelisted ? 'ホワイトリストから削除してブロックしました' : 'チャンネルをブロックしました', async () => {
@@ -251,8 +221,6 @@
     const thumbnail = el.querySelector(THUMBNAIL_HOST_SELECTOR);
     if (thumbnail) {
       el.dataset.yqfBtnAdded = '1';
-      // Nested cards (ytd-rich-item-renderer > yt-lockup-view-model) share one
-      // thumbnail; the first (outer) card wins, which is the one that gets hidden.
       if (!thumbnailCards.has(thumbnail)) thumbnailCards.set(thumbnail, { card: el, link });
       return;
     }
@@ -265,7 +233,6 @@
     parent.insertBefore(createBlockButton(el, link), anchorPoint);
   }
 
-  // card/link null = the shared thumbnail overlay, which wires its own click.
   function createBlockButton(card, link) {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -303,7 +270,6 @@
     document.querySelectorAll(ALL_SELECTOR).forEach(processElement);
   }
 
-  // Batch mutation-triggered work into animation frames to avoid thrashing.
   const pending = new Set();
   let scheduled = false;
 
@@ -316,10 +282,6 @@
       } else if (el.querySelectorAll) {
         el.querySelectorAll(ALL_SELECTOR).forEach(processElement);
       }
-      // Some cards (e.g. the Shorts player's channel bar) render their channel
-      // link asynchronously as a child mutation after the card itself already
-      // exists, so retry the block button on the nearest ancestor card too.
-      // Cheap once attached: gated by ensureBlockButton's own dataset flag.
       const ancestorCard = el.closest && el.closest(ALL_SELECTOR);
       if (ancestorCard && !ancestorCard.dataset.yqfBtnAdded) {
         ensureBlockButton(ancestorCard);
@@ -375,15 +337,7 @@
     }
   });
 
-  // The thumbnail overlay is ONE shared, position:fixed button attached to the
-  // document root and moved onto whichever thumbnail the pointer is over.
-  // It can't live inside the thumbnail: on search results / home, hovering
-  // starts YouTube's inline preview player, laid over the thumbnail from
-  // elsewhere in ytd-app, and the page container (e.g. ytd-search, z-index 0)
-  // is a stacking context no z-index inside it can escape. For the same reason
-  // "hovered" is decided by pointer position, not CSS :hover — once the preview
-  // covers the thumbnail, the thumbnail itself is no longer :hover.
-  const thumbnailCards = new WeakMap(); // thumbnail -> { card, link }
+  const thumbnailCards = new WeakMap();
   const PREVIEW_SELECTOR = 'ytd-video-preview';
   let overlayButton = null;
   let hoveredThumbnail = null;
@@ -435,8 +389,6 @@
         setHoveredThumbnail(host);
         return;
       }
-      // Still "on" the hovered thumbnail if the pointer is over our button or
-      // the inline preview covering it, and inside the thumbnail's box.
       const overCover = target === overlayButton || overlayButton?.contains(target) || target.closest(PREVIEW_SELECTOR);
       if (hoveredThumbnail && hoveredThumbnail.isConnected && overCover && pointerInside(hoveredThumbnail, event.clientX, event.clientY)) {
         return;
@@ -445,9 +397,7 @@
     },
     { passive: true }
   );
-  // The button is fixed-position; drop it on scroll and let the next pointermove re-place it.
   document.addEventListener('scroll', () => hoveredThumbnail && setHoveredThumbnail(null), { passive: true, capture: true });
-  // Pointer left the window (pointerout with no destination).
   document.addEventListener('pointerout', (event) => {
     if (!event.relatedTarget && hoveredThumbnail) setHoveredThumbnail(null);
   });

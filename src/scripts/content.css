@@ -76,11 +76,6 @@ html[dark] .yqf-block-btn:hover {
   height: 100%;
 }
 
-/* Thumbnail overlay: one shared fixed-position button that content.js moves
-   to the bottom-left of the hovered thumbnail (see there for why it can't live
-   inside the thumbnail). The z-index puts it above YouTube's inline preview.
-   Selectors are prefixed with `html` so they out-rank the
-   `html[dark] .yqf-block-btn` rules above in both themes. */
 html .yqf-block-btn.yqf-block-btn-thumb {
   position: fixed;
   left: 0;

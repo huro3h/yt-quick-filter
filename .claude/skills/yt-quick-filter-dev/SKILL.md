@@ -9,9 +9,9 @@ A Manifest V3 Chrome extension that blocks YouTube channels (by ID) and video
 titles (by keyword/regex), with per-entry ON/OFF toggles manageable from the
 popup, plus a management screen (options page) for adding/removing filters.
 
-It was built as a lighter, popup-first alternative to existing YouTube
+It is a lighter, popup-first alternative to existing YouTube
 filtering extensions that manage everything through a single options page
-text editor. The scope was deliberately kept narrow: **channel ID + title
+text editor. The scope is deliberately narrow: **channel ID + title
 keyword filtering only** — no video ID / comment / advanced JS blocking.
 
 ## File layout
@@ -51,9 +51,9 @@ picks up the change through the existing `chrome.storage.onChanged` listener.
 The `01_`/`02_`/`03_` prefixes on the command names are load-bearing, not
 cosmetic: `chrome://extensions/shortcuts` lists an extension's commands
 sorted by the command's internal name (the manifest key), not by its
-`description` text or manifest order. Without the prefix the list came out
+`description` text or manifest order. Without the prefix the list comes out
 as channel/global/title (alphabetical on `toggle-channel-filters` <
-`toggle-global` < `toggle-title-filters`), which didn't match the intended
+`toggle-global` < `toggle-title-filters`), which doesn't match the intended
 global→title→channel reading order. If a fourth command is ever added, give
 it a `04_` prefix (or renumber) to land where intended.
 
@@ -74,19 +74,19 @@ popup, or the options page.
 
 The icon color reflects only the global switch (`data.enabled`), not the
 per-category state — `chrome.action.setIcon` swaps between the two static
-PNG sets above rather than drawing anything at runtime. The red variant was
-generated once by taking each gray PNG's alpha channel and re-filling the
+PNG sets above rather than drawing anything at runtime. The red variant is
+made by taking each gray PNG's alpha channel and re-filling the
 RGB with the popup's `--accent` red (`#e62117`), so the antialiased edges
 match exactly; regenerate it the same way if the base icon glyph ever
 changes.
 
 `chrome.action.setIcon({ path: 'assets/icons/16.png' })` (a plain
-manifest-relative string) intermittently threw `Failed to set icon '...':
+manifest-relative string) intermittently throws `Failed to set icon '...':
 Failed to fetch` when called from this service worker — resolve the path
 with `chrome.runtime.getURL(...)` first (see `iconSet()`) and it works
-reliably. This bit us for *both* icon states, not just the new one: the
-default stored `enabled` is `true`, so the "on" icon is what a fresh install
-tries to set first, making it look like only the new file was broken.
+reliably. This affects *both* icon states: the default stored `enabled` is
+`true`, so the "on" icon is what a fresh install tries to set first, which
+can make it look like only the red `-on` files are broken.
 
 ## Storage schema
 
@@ -156,7 +156,7 @@ Title filters support `/pattern/flags` regex syntax, else
 fall back to a plain case-insensitive substring match (`FilterStore.buildTitleRegex`).
 Case-insensitive is the default in **both** forms: the substring branch always
 compiles with `i`, and an explicit `/…/` gets `i` appended if the user didn't
-write it (so letter case never matters unless we later expose an opt-out).
+write it (letter case never matters; there is no opt-out).
 
 A filter of kind `k` is only actually active when all three layers agree:
 `data.enabled && data.categoryEnabled[k] && filter.enabled` (enforced in
@@ -172,11 +172,11 @@ validly contain another interactive control like a checkbox.
 ## Why channel filtering needs both an ID and a handle
 
 YouTube's rendered channel links are inconsistent: a lot of surfaces (search
-results, home feed, subscriptions) now render `href="/@handle"` instead of
+results, home feed, subscriptions) render `href="/@handle"` instead of
 `href="/channel/UC..."`. The UC id essentially never appears in that DOM at
 all — it only lives in YouTube's internal JSON data model, which a plain
 content script can't reach (page-context JS state isn't visible from an
-isolated-world content script without deeper reverse engineering, which we
+isolated-world content script without deeper reverse engineering, which is
 intentionally avoided — see "Rejected approach" below).
 
 So every channelId filter is matched two ways (`FilterStore.compileMatchers`
@@ -185,8 +185,8 @@ So every channelId filter is matched two ways (`FilterStore.compileMatchers`
 - if the card's link is `/channel/UC...` → compare the UC id directly
 - if the card's link is `/@handle` → compare the lowercased handle directly
 
-Whenever we only have one identifier (user blocked via a handle-rendered
-card, or typed just an ID into the options form), we resolve the other one
+Whenever only one identifier is known (user blocked via a handle-rendered
+card, or typed just an ID into the options form), the other one is resolved
 by fetching the channel's public page and reading identifiers YouTube embeds
 in the HTML — no login/cookies needed, it's public data:
 
@@ -225,18 +225,18 @@ YouTube's fetch/XHR responses:
 
 ### Rejected approach: injecting into YouTube's native "⋮" menu
 
-The original ask was a "Block Channel" item inside YouTube's own three-dot
-context menu, matching how some other blocking extensions do it. That
+A "Block Channel" item inside YouTube's own three-dot context menu (how
+some other blocking extensions do it) is not used. That
 requires intercepting `ytInitialData`/XHR-JSON responses and injecting fake
 menu-item entries into YouTube's internal Polymer data model (deep,
 version-fragile reverse engineering — parsing `eventSink`/`polymerController`
-internals, different renderer shapes per surface, etc.). We prototyped a
-DOM-only variant (clone an existing menu item into the rendered dropdown)
-but it was unreliable to detect/verify without live browser testing and was
-abandoned per user request.
+internals, different renderer shapes per surface, etc.). A DOM-only variant
+(clone an existing menu item into the rendered dropdown) is unreliable to
+detect/verify without live browser testing, so it isn't used either.
 
-**Current approach instead:** a small button is injected directly into each
-card, immediately before the channel-name block (`ensureBlockButton`,
+**Current approach instead:** cards with a thumbnail get the shared overlay
+button described below. Cards without one get a small button injected
+directly into the card, immediately before the channel-name block (`ensureBlockButton`,
 inserted before the closest of `ytd-channel-name` / `ytd-video-owner-renderer`
 / `.yt-content-metadata-view-model` / `#channel-name` / `#byline`, not inside
 it — inserting *inside* those risks the Polymer component wiping our node on
@@ -245,17 +245,17 @@ flag. Click handler: `preventDefault`/`stopPropagation` (cards are often
 wrapped in a navigation `<a>`), resolve the channel id (fetching only if the
 DOM only gave us a handle), `FilterStore.addFilter(...)`, toast, `scanAll()`.
 
-**Thumbnail overlay (2026-11-07, user request).** Beside the channel name the
-button caused a real bug: in `ytd-grid-video-renderer` the `#byline-container`
+**Thumbnail overlay.** Beside the channel name the button breaks cards with
+a thumbnail: in `ytd-grid-video-renderer` the `#byline-container`
 is `flex-wrap: wrap` + `max-height: 1.8rem` + `overflow: hidden`, so a long
-name no longer fit next to the 16px button, wrapped to line 2 and was clipped
-— the card showed only the ⊘ with no channel name. Now, when a card has a
+name no longer fits next to the 16px button, wraps to line 2 and is clipped
+— the card shows only the ⊘ with no channel name. So when a card has a
 thumbnail (`ytd-thumbnail` or the Lit `yt-thumbnail-view-model`), there is no
 per-card button at all: `ensureBlockButton` just records
 `thumbnail -> {card, link}` in a WeakMap, and **one shared `position:fixed`
 button** (`.yqf-block-btn-thumb`, red ⊘ on a dark circle, 28px) appended to
 `document.documentElement` is moved to the hovered thumbnail's bottom-left.
-Cards without a thumbnail (channel cards, the Shorts player) keep the old
+Cards without a thumbnail (channel cards, the Shorts player) use the
 beside-the-name button. Measured reasons for the shared/fixed design:
 
 - On search results (and home), hovering starts YouTube's **inline preview**,
@@ -276,8 +276,8 @@ Verified in Brave Nightly (logged out) on a topic channel's live grid and on
 search results with the inline preview playing: button on top
 (`elementFromPoint`), click blocks the right channel and hides the card with no
 navigation, hidden after the pointer leaves. Pages with no channel link in the
-card (the watch-page sidebar lockups, a channel's own videos tab) got no button
-before this change either.
+card (the watch-page sidebar lockups, a channel's own videos tab) get no button
+(`ensureBlockButton` needs a channel link).
 
 Icon: Google Material Symbols "block" glyph (Apache-2.0, free to use),
 rasterized from its official SVG path — see `assets/icons/`. The same visual
@@ -292,7 +292,7 @@ calling `addFilter`, and undo just calls `FilterStore.setData(beforeData)` —
 a full state restore, correct regardless of which of those cases applied.
 Undo itself has no further undo (clicking it swaps in a plain "取り消しました"
 confirmation toast, no link), to avoid an undo/redo stack. Only one toast
-element is reused at a time, same as before — a second block action replaces
+element is reused at a time — a second block action replaces
 the first toast (and its undo opportunity) outright.
 
 ### Shorts player (`youtube.com/shorts/...`)
@@ -301,9 +301,9 @@ The standalone Shorts player is a different renderer tree from every other
 surface: `ytd-reel-video-renderer` wraps a Lit-based `yt-reel-channel-bar-view-model`
 (avatar + `@handle` link + subscribe button) rather than any of the existing
 `CHANNEL_LINK_SELECTORS`/`CHANNEL_NAME_BLOCK_SELECTORS` matches. The channel
-link's generic fallback (`a[href^="/channel/"], a[href^="/@"]`) already covers
-it, so only `.ytReelChannelBarViewModelChannelName` needed adding to
-`CHANNEL_NAME_BLOCK_SELECTORS` to anchor the button between the avatar and the
+link's generic fallback (`a[href^="/channel/"], a[href^="/@"]`) covers
+it; `.ytReelChannelBarViewModelChannelName` in
+`CHANNEL_NAME_BLOCK_SELECTORS` anchors the button between the avatar and the
 name.
 
 `ytd-reel-video-renderer` is intentionally in its own `SHORTS_SELECTORS`
@@ -317,12 +317,12 @@ later wants to extend blocking to auto-skip a blocked Short.
 **Timing gotcha:** unlike feed cards, whose channel link is already in the DOM
 in the same mutation that inserts the card, the Shorts channel bar renders
 *after* `ytd-reel-video-renderer` already exists — a later, separate child
-mutation. `ensureBlockButton` bailed silently (no link found yet) and nothing
-ever retried, because `flushPending` only re-processed a newly-added node
-itself or its descendants, never an already-existing ancestor. Fixed by also
-walking up from every mutated node (`el.closest(ALL_SELECTOR)`) and retrying
+mutation. At that point `ensureBlockButton` bails silently (no link found yet),
+and re-processing only a newly-added node itself or its descendants would never
+retry an already-existing ancestor. So `flushPending` also
+walks up from every mutated node (`el.closest(ALL_SELECTOR)`) and retries
 `ensureBlockButton` on that ancestor if it doesn't have the
-`data-yqf-btn-added` flag yet — cheap once attached since the flag then short-circuits it, and general enough that it'd fix the same class of bug on
+`data-yqf-btn-added` flag yet — cheap once attached since the flag then short-circuits it, and general enough to cover
 any other card whose channel link arrives late.
 
 ## UI display conventions
@@ -347,19 +347,19 @@ any other card whose channel link arrives late.
   `handle`/`name`, and hand-editing the raw id would desync that triple
   (re-add via the form, which re-resolves, instead).
 
-## Export to a fixed file (1.4.0 / 1.5.0, 2026-11-15)
+## Export to a fixed file
 
-User request: the user keeps every ~/projects tool's exported settings in a
-git repo (private, encrypted) and wants diffs, so all exporting extensions
-were aligned to the same design. 1.4.0 picked a *file* with
-`showSaveFilePicker`, but a file handle only exposes the file name, so the page
-could not show where it writes; the user also wanted the file name held by the
-extension. 1.5.0 (same as bookmark-set-opener 2.7.0) picks a **folder**:
+The exported settings are kept in a git repo (private, encrypted) so changes
+show up as diffs; every exporting extension in ~/projects uses this same design
+(bookmark-set-opener too). The export picks a **folder**, not a file:
+picking a file with `showSaveFilePicker` is not used because a file handle only
+exposes the file name, so the page could not show where it writes, and the
+file name should be held by the extension.
 `src/lib/exportFile.js` calls `showDirectoryPicker` (id `export-file`,
 `mode: "readwrite"`) on first use; IndexedDB `export-file`/`handles` keeps
 `exportDir` (folder handle) and `fileName`. Name fallback: `fileName` → the
-1.4.0 `exportFile` handle's name → `yt-quick-filter-settings.json` (1.3.x was
-`yt-quick-filter-backup.json`). Each export: `queryPermission` →
+name of a legacy `exportFile` file handle (stored by older versions that picked
+a file) → `yt-quick-filter-settings.json`. Each export: `queryPermission` →
 `requestPermission` (after a browser restart) → re-pick if denied, then
 `dir.getFileHandle(name, {create:true})`. Folder handles only expose the
 folder's own name, not the full path. The options page is a normal tab, so the
@@ -375,7 +375,7 @@ the `change` save).
 **Key order gotcha (measured):** `chrome.storage` hands objects back with keys
 sorted by name, but a filter just added on the options page keeps insertion
 order (`id, kind, value, enabled, createdAt`). Exporting `currentData` as-is
-produced different files for the same settings depending on whether the page
+would produce different files for the same settings depending on whether the page
 had been reloaded. `sortKeys()` in `options.js` sorts keys recursively (arrays
 keep their order) before `JSON.stringify`; trailing newline. Import does not
 care about key order.
@@ -384,7 +384,7 @@ care about key order.
 back to `<a download>` with the input's name and hides 「フォルダを変更」.
 Verified in Brave Nightly (scratch script, `showDirectoryPicker` stubbed to
 return OPFS folders): default name, download with the typed name (+`.json`),
-1.4.0 name carried over, `private-settings/<name>` toast and folder label,
+legacy `exportFile` handle's name carried over, `private-settings/<name>` toast and folder label,
 no picker on the 2nd export, bad names reverted, folder change. **Not
 verified:** the real folder dialog and the re-permission prompt in Chrome.
 
@@ -397,10 +397,10 @@ resolution against an actual channel). That's fine for in-conversation
 discussion, but **never carry it into code comments, commit messages, or
 this skill file** — anything that ends up in the public repo. Use an
 obviously-fake placeholder instead (e.g. `@サンプルチャンネル名`, `Some Channel`,
-`example-channel`). If a real example already leaked into a comment, replace
+`example-channel`). If a real example has leaked into code or docs, replace
 it before committing.
 
-## Gotchas hit during development
+## Gotchas
 
 - CSS specificity: a `html[dark] .selector` rule can silently out-rank a
   plain `.selector:hover` rule (more type/attribute selectors = higher
@@ -410,8 +410,8 @@ it before committing.
 - Status message flicker: naive `setTimeout`-based "flash a message, clear
   after 2s" helpers race if called twice in quick succession (e.g. "resolving…"
   then "done" within 2s) — the first timer clears the second message early.
-  Fix: track the timer per-element (WeakMap) and clear the previous one
-  before scheduling a new one.
+  So the toast helpers (`showToast` in `options.js` / `content.js`) keep the
+  timer (`toastTimer`) and clear the previous one before scheduling a new one.
 - Don't trust `curl`'s output as proof of what a *logged-in, JS-rendered*
   page looks like, but it's a fast and reliable way to check what's embedded
   in YouTube's server-rendered HTML/JSON (canonical links, `vanityChannelUrl`,
@@ -429,19 +429,17 @@ section, `manifest.json` version bump, annotated tag) is the workspace-wide
 convention — see **rule 4** of `~/projects/.claude/skills/projects-workspace/SKILL.md`
 (skill: `projects-workspace`). Don't restate the steps here.
 
-Project-specific: **1.0.0 was a bootstrap release** — the repo had no meaningful
-versions before (`manifest.json` was `0.1.0`), so the whole history up to and
-including the whitelist feature was cut as a single "初回リリース" entry rather
-than a per-commit backfill. `CHANGELOG.md` has no `[x.y.z]: <url>` compare-link
-definitions at the bottom.
+Project-specific: `CHANGELOG.md` starts at **1.0.0 as a single "初回リリース"
+entry** that covers everything up to and including the whitelist feature
+(there are no per-commit entries for earlier work). `CHANGELOG.md` has no
+`[x.y.z]: <url>` compare-link definitions at the bottom.
 
 ## Testing
 
 No automated test harness. Manual verification only:
 `chrome://extensions` → Developer mode → Load unpacked → select the project
 root → reload after each change → test on a real youtube.com page (grid,
-search results, and a channel's live/videos tab are the layouts exercised so
-far).
+search results, and a channel's live/videos tab are the layouts verified).
 
 ## Ideas for next time
 

@@ -4,9 +4,6 @@ const { STORAGE_KEY, KIND, defaultData, getData, setGlobalEnabled, setCategoryEn
 
 const BADGE_BG_COLOR = '#5f6368';
 
-// chrome.action.setIcon's `path` needs a fully-resolved extension URL here —
-// a plain relative string intermittently fails with "Failed to fetch" when
-// called from the service worker (resolved against the wrong base).
 function iconSet(suffix) {
   return {
     16: chrome.runtime.getURL(`assets/icons/16${suffix}.png`),
@@ -18,11 +15,6 @@ function iconSet(suffix) {
 const ICON_OFF = iconSet('');
 const ICON_ON = iconSet('-on');
 
-// Encodes both category states in the toolbar badge as two letters, since
-// the action API only supports one badge per icon: "T"/"C" when that
-// category is actually filtering (global switch AND category switch both
-// on), "-" when it isn't. Lets the user see both toggle states at a glance
-// without opening the popup.
 function badgeTextFor(data) {
   const globalOn = !!data.enabled;
   const categoryEnabled = data.categoryEnabled || {};
