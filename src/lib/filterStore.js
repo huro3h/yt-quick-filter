@@ -268,6 +268,12 @@
       whitelistHandles: new Set(),
     };
 
+    for (const w of data.whitelist || []) {
+      if (!w.enabled) continue;
+      matchers.whitelistIds.add(w.value.trim());
+      if (w.handle) matchers.whitelistHandles.add(w.handle.toLowerCase());
+    }
+
     if (!matchers.enabled) return matchers;
 
     const categoryEnabled = data.categoryEnabled || defaultCategoryEnabled();
@@ -282,12 +288,6 @@
         const re = buildTitleRegex(f.value);
         if (re) matchers.titles.push(re);
       }
-    }
-
-    for (const w of data.whitelist || []) {
-      if (!w.enabled) continue;
-      matchers.whitelistIds.add(w.value.trim());
-      if (w.handle) matchers.whitelistHandles.add(w.handle.toLowerCase());
     }
 
     return matchers;

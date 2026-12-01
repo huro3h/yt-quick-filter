@@ -374,6 +374,13 @@
     btn.classList.add('yqf-visible');
   }
 
+  function isThumbnailWhitelisted(thumbnail) {
+    const entry = thumbnailCards.get(thumbnail);
+    const link = findChannelLink(entry.card) || entry.link;
+    const href = link?.getAttribute('href');
+    return !!href && isChannelWhitelisted(href);
+  }
+
   function pointerInside(el, x, y) {
     const r = el.getBoundingClientRect();
     return x >= r.left && x < r.right && y >= r.top && y < r.bottom;
@@ -386,6 +393,10 @@
       if (!target) return;
       const host = target.closest(THUMBNAIL_HOST_SELECTOR);
       if (host && thumbnailCards.has(host)) {
+        if (isThumbnailWhitelisted(host)) {
+          if (hoveredThumbnail) setHoveredThumbnail(null);
+          return;
+        }
         setHoveredThumbnail(host);
         return;
       }

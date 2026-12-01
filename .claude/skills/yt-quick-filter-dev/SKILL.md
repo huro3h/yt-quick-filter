@@ -133,8 +133,10 @@ own array deliberately so it isn't swept up by the channel category toggle or
 the toolbar badge logic. CRUD: `FilterStore.addWhitelist` / `removeWhitelist` /
 `setWhitelistEnabled` (mirror the filter equivalents; add de-dupes by lowercased
 `value`). `compileMatchers` emits `whitelistIds` + `whitelistHandles` Sets
-(only for `enabled` entries, and only when the global switch is on — same early
-return as filters). `content.js` `isChannelWhitelisted(href)` mirrors
+(only for `enabled` entries). They are built before the global-switch early
+return, so they stay populated while the switch is off: the thumbnail block
+button and the block toast's "moved from the whitelist" check both rely on
+them regardless of the switch, while hiding itself never runs when it's off. `content.js` `isChannelWhitelisted(href)` mirrors
 `isChannelBlocked` (dual id/handle match) and is checked **first** in both
 `evaluateVideoCard` and `evaluateChannelCard`: a whitelisted channel short-circuits
 to "not hidden" before any title/channel filter runs, so whitelist always wins
@@ -269,6 +271,10 @@ beside-the-name button. Measured reasons for the shared/fixed design:
   *and* inside the thumbnail's rect → keep; anything else (incl. the masthead)
   → hide. Hidden on any scroll (fixed position would drift) and when the
   pointer leaves the window.
+- Thumbnails of whitelisted channels never show the button: the
+  `pointermove` handler checks `isThumbnailWhitelisted` (re-reads the card's
+  channel link, then `isChannelWhitelisted`) before showing it, so a channel
+  that can't be hidden doesn't offer a one-click block.
 - `handleBlockButtonClick(event, card, fallbackLink)` re-reads the channel link
   from the card at click time, since YouTube recycles card elements.
 
